@@ -322,7 +322,7 @@ installation's identity (`config/client/mail.inc.php`), as for every mail; nothi
 | Defaults | the E-Mail-Standard (owner 2026-11-13, see the section below): subject «Rechnung {nummer} — {absender}» (en «Invoice {nummer} — {absender}»); fact line «Rechnung {nummer} · {betrag} · zahlbar bis {faellig}» (per kind: «Rechnung {nummer} (ersetzt {ersetzt}) · …», «Gutschrift {nummer} · {betrag}», «Zahlungserinnerung zu Rechnung {nummer} · offen {betrag}», «Offerte {nummer} · {betrag}», «Auftragsbestätigung {nummer} · {betrag} · Termin {termin}», «Lieferschein {nummer} · geliefert am {datum}»); the text opens with `{briefanrede}` and is NEUTRAL — no «Sie», no «du», so one text fits every Briefanrede («Die Rechnung {nummer} liegt als PDF bei, mit QR-Einzahlungsschein. / Besten Dank für die Zusammenarbeit.») — with NO greeting formula and NO signature (before 2026-11-13: «Guten Tag … Freundliche Grüsse / {anzeigename} / {absender}»). The subject does NOT end in the number (KAM_NUMSUBJECT, rule above) |
 | Placeholders | debtor's kinds: `{nummer}` document number, `{kunde}` name of the billing address, `{betrag}` total with currency («CHF 1'234.50»), `{datum}` document date, `{faellig}` due date (invoice), `{absender}` mandator name (the company), `{anzeigename}` the display name of the sender identity chosen under «Senden als» (owner 2026-10-23), `{briefanrede}` the greeting of the document's address (2026-11-13, `LetterSalutation`, filled by `DocumentMailer` in the mail's language) — filled by `Mail\InvoiceMails::values()` (`Mail\DunningMails` for `dunning`: `{betrag}` the notice's open amount, `{datum}` the notice date); module-order's kinds the same names (no `{faellig}`) from `Mail\OrderMails` (`{betrag}` the stored total, `{datum}` the order date, the delivery note's «Leistung von») plus `{termin}` the order's date of service (order confirmation); `{absender}` / `{anzeigename}` by `DocumentMailer`; a placeholder without a value stays as written |
 | Override | `EmailDocumentSetting` (file entity, `data/framework/mail/emailDocumentSettings.json`): subjects / facts / bodies per language + `active`. While active it wins COMPLETELY (the form mails' rule) — the fact line too once the record was saved with one; a record from before the fact line (`facts` = []) keeps the declaration's, and the editor shows that one so a save keeps it; switched off it is kept but dormant; «Zurücksetzen» deletes it. Validator: German subject and text required, a subject CR/LF-free and ≤ 150, a fact line one line ≤ 200 (optional), a text ≤ 5000 |
-| Resolution | `EmailService::documentMail(kind, language, values)` — the ONE place: record (active) else declaration; the document's language when BOTH its subject and text are filled, else `de`; `{name}` replaced (line breaks of a value flattened in the subject); a body LINE of nothing but placeholders that all resolved to '' is dropped (2026-10-23 — `{anzeigename}` on its own line leaves no blank line when empty); the fact line likewise drops a « · » SEGMENT whose placeholders all resolved to '' («· Termin {termin}» without a date), an unknown placeholder stays as written; a fact line left EMPTY for the chosen language falls back to the German one (only an empty German line means no line). `documentMailLanguage(kind, language)` answers the language alone (for language-bound values: the Briefanrede). Answers text — the sender (the outbox) renders the body through `emails/documentMail` (paragraphs escaped, line breaks `<br>`) inside `emails/layout` |
+| Resolution | `EmailService::documentMail(kind, language, values)` — the ONE place: record (active) else declaration; the document's language when BOTH its subject and text are filled, else `de`; `{name}` replaced through `Z77\Shared\Mail\Placeholders` (since 2026-12-04, shared with the newsletter, ADR-062: ONE pass — `strtr`, a value's `{x}` is never filled again —, known names only; `text()`, `html()` with values escaped `ENT_QUOTES | ENT_SUBSTITUTE` (`&#039;`, read by old mail clients), `subject()` flattened, `names()`; harness `mail-standard` G/H) (line breaks of a value flattened in the subject); a body LINE of nothing but placeholders that all resolved to '' is dropped (2026-10-23 — `{anzeigename}` on its own line leaves no blank line when empty); the fact line likewise drops a « · » SEGMENT whose placeholders all resolved to '' («· Termin {termin}» without a date), an unknown placeholder stays as written; a fact line left EMPTY for the chosen language falls back to the German one (only an empty German line means no line). `documentMailLanguage(kind, language)` answers the language alone (for language-bound values: the Briefanrede). Answers text — the sender (the outbox) renders the body through `emails/documentMail` (paragraphs escaped, line breaks `<br>`) inside `emails/layout` |
 | Screen | Service › E-Mail › «Beleg-Mails» (the section shows only when a module declares a kind): one row per kind (label, kind, the effective German subject, languages, origin «Modul» / «Backend» / «Backend inaktiv»), the switch where a record exists, ⋮ → «Bearbeiten» (a declared kind) / «Zurücksetzen» (a record exists), «Anpassen» on a module-only row; a record whose kind no module declares any more stays listed with «(kein Modul sendet diese Art mehr)» and can only be reset. Actions `document-actions`, `document-edit`, `document-toggle-active`, `confirm-document-reset`, `document-reset` of `EmailSettingsController`; the dialog has subject + «Faktenzeile» + text per language and the placeholder list, and says the text opens with `{briefanrede}` without greeting formula or signature |
 
 ## the e-mail standard — machine-sent mails say so (owner decision 2026-11-13)
@@ -416,11 +416,38 @@ address in config:
   («Config» vs. «Backend») + effective recipient per key, so this is a visible,
   checkable state, not a hidden one.
 - Deliberately a **convention, not a mechanism** (no framework enforcement — the
-  address's existence is operational/DNS, outside the app). A DEBUG-only global
-  redirect (`mail.redirectAllTo`, reroute every outgoing mail to one dev inbox
-  regardless of `to`) is the structural alternative that would let config `to`
-  be the real recipient from day one — deferred until a second consumer justifies
-  it (see pending).
+  address's existence is operational/DNS, outside the app). The structural
+  safety for OUTBOX mail exists since 2026-12-04: the mail redirect of a
+  non-production door (`mail.redirectAllTo`, section «mail redirect» below,
+  ADR-062). It does not cover in-request mail such as a form's notification,
+  so this convention stays for form mails.
+
+## mail redirect — a non-production door (2026-12-04, ADR-062)
+
+`Z77\Shared\Mail\MailDoor` decides per request whether outbox mail may reach
+its recipient. NON-PRODUCTION when the request host differs from the host of
+`CANONICAL_BASE_URL` (lower-cased, a leading `www.` ignored on both, a port
+counts), when DEBUG is on, or — in an HTTP request — when `CANONICAL_BASE_URL`
+is empty (fail-closed). The CLI (cron) is production unless DEBUG is on.
+`next` and `current` share `config/client/` and the database, so the host is
+the one thing that tells the doors apart.
+
+- Config: `redirectAllTo` in the shared `config/client/mail.inc.php` (default
+  `''`, kernel default `mail.default.inc.php`).
+- `OutboxService::queueBatch()` on a non-production door: `recipient_email` =
+  `redirectAllTo`, the original in `intended_recipient`, subject prefix
+  `[Test → <original>] `; without `redirectAllTo` the draft is REFUSED («Auf
+  dieser Tür (Testbetrieb) ist kein Versand möglich: mail.redirectAllTo ist
+  nicht gesetzt.»). A draft carrying `withRedirect()` (the newsletter's stamp,
+  decided at the click) uses it and never asks the door. The Postausgang shows
+  «<test inbox> (für <original>)».
+- Outbox mail only: in-request mail (`Mailer::send()` directly — a login code,
+  a form mail) is NOT redirected; a redirected login code would lock the tester
+  out.
+- **Deploy note:** a staging door or a DEBUG-on release without `redirectAllTo`
+  can no longer queue ANY outbox mail, document mails included. Set the key
+  before using `next` or DEBUG.
+- Harness `tests/mail-redirect.php`.
 
 ## setup check — «Ersteinrichtung» step 9 (2026-11-19)
 
@@ -443,7 +470,7 @@ address in config:
 - When a mail carries a link back into the installation → MUST build its origin from `Request::getBaseUrl()` / `CANONICAL_BASE_URL` (`config/client/systemConfig.inc.php`, ADR-030); MUST NOT derive it from the request's `Host` header, which the client chooses — a forged Host turns a genuine mail into an attacker-owned link (SEC-005, see [`security.md`](security.md)). On an installation where the value is unset this THROWS by design, so a cron aborts instead of mailing links that point nowhere.
 - When changing the plain-text half (`HtmlToText`) → MUST keep the URL COUNT of both halves equal, a linked image included, because the receiver's filter compares them (`URI_COUNT_ODD`, MAIL-SPAM-001); MUST keep a paragraph end (`</p>`, a heading, a list) a BLANK line and a `<br>` / `</li>` / row a single break (MAIL-TEXT-002); MUST NOT re-introduce a whitespace pass that runs BEFORE the line breaks exist and cannot tell indentation from a space inside a sentence (MAIL-TEXT-001); and MUST re-run `php tests/mail-html-to-text.php` (22 checks, no bootstrap) — these rules look alike in a diff and none shows up in the HTML half anyone reads while testing.
 - When a body template is written → MUST NOT write the logo slot: the shared `emails/layout` carries it, a second slot would show the logo twice. A project overriding `emails/layout` → MUST keep `<p data-z77-inline="logo" …></p>` above `$emailBody`.
-- When a mail should show an image (a logo, a newsletter picture) → MUST mark the place with an empty element `data-z77-inline="<name>"` and register an `InlineImageSource` under `mailInlineImages`; the image is embedded at send time by `Mailer::send()`. MUST NOT link a remote image, write a file path or a `cid:` into a stored body, or embed in the caller — the slot is the contract, the `Mailer` the one place.
+- When a mail should show an image (a logo, a newsletter picture) → MUST mark the place with an empty element `data-z77-inline="<name>"` and register an `InlineImageSource` under `mailInlineImages`; the image is embedded at send time by `Mailer::send()`. MUST NOT link a remote image, write a file path or a `cid:` into a stored body, or embed in the caller — the slot is the contract, the `Mailer` the one place. **One exception, newsletter content photos** ([ADR-062](../02-decisions/adr-062-newsletter-module.md) decision 11, owner option C 2026-12-04): a newsletter content image MAY be a remote `<img>` on the installation's canonical host, a derived file of module-newsletter's own public partition; alt, width and height required; no recipient identifier in the URL (the `?v=` token is allowed). The logo stays the inline slot; every other mail keeps the rule.
 - When a form mail fails → MUST treat `sendForm() === false` as the normal failure path (generic user message; cause is in `getLastErrors()` + `logs/php-error.log`); MUST NOT let a transport/config problem escalate to a 500 on a public form.
 - When routing a form mail by a user choice → MUST pass a server-validated option value as `sendForm()`'s `routeKey` (it selects an entry of the server-defined `routes` map); MUST NOT derive recipients or subject text from user input directly.
 - When a module mails a business document → MUST take subject and text from `EmailService::documentMail()` (its kind declared under `documentMails` in the module's config, German required) and queue the mail through the outbox (mailing.md); MUST NOT hard-code a subject or text in the sending code, read `emailDocumentSettings.json` directly, or put the document's text into the template as markup (it is plain text, escaped by `emails/documentMail`). A sending module fills `{anzeigename}` with the chosen identity's name and keeps `{absender}` the company (mandator).
@@ -593,7 +620,6 @@ address in config:
 - **Beleg-Mails — owner's look open**: Service › E-Mail › «Beleg-Mails» (rows, «Anpassen», the dialog per language, the switch, «Zurücksetzen») — built and committed f1086d6 (2026-10-22), not seen in a browser.
 - **Owner's look — Beleg-Mails for offer / order confirmation / delivery note / dunning** (SENT since 2026-11-13, `abb8997` — providers `order-pdf` / `dunning-pdf`, the order's «Senden ▾», the dunning notice's ⋮): order.md and debtor.md `## pending`.
 - **v3 Kundenstamm:** resolve `ref:{source}:{id}` recipient entries against the customer master (extend `EmailService::resolveRecipients()`, add the UI picker + lift the validator rejection) — see the v2 bauplan's «Bewusst NICHT» section. Was blocked until a Kundenstamm exists; module-contact (the contact master every business module shares, contact.md) exists now — the `ref:` source for it is not designed yet.
-- **DEBUG mail redirect (`mail.redirectAllTo`):** reroute every outgoing mail to one developer inbox while `DEBUG` is on. Deferred (YAGNI): build when a second form/project makes accidental pre-launch client mail a real risk. See the «seed-address convention» section.
 - From control system (owner note 2026-07-18): a later mechanism guarantees any `EmailMessage::from()` is domain-conform (SPF/DKIM/DMARC) — until then From stays the `config/client/mail.inc.php` installation identity.
 - **Newsletter (step 4 of the mail plan)** — not built: the mail to selected contacts with an unsubscribe link, signed by a sender identity («Senden als»); see mailing.md `## pending`.
 

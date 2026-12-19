@@ -3,8 +3,9 @@
 **Status:** `[PLAN]` — 2026-12-18, written with [ADR-064](../02-decisions/adr-064-newsletter-sign-up.md)
 (approved 2026-12-18, the owner's twelve answers bind this plan) and checked against the code the same
 day (§2). Stages 1 to 3 built 2026-12-18 (data model and migration; hand-over registry, texts, default
-hand-over; request service, token, confirmation mail), stage 6a built 2026-12-19 (the website's layout) — §6;
-stages 4, 5, 6, 7 and 8 not built. §0 Q1–Q3 answered by the owner 2026-12-18 (they changed stages 5 and 6);
+hand-over; request service, token, confirmation mail), stage 6a built 2026-12-19 (the website's layout), stage 4
+built 2026-12-19 (the confirmation page), stage 5 built 2026-12-19 (the operator's list), stage 6 built 2026-12-19
+(the default form), stage 7 built 2026-12-19 (retention) — §6; stage 8 not built. §0 Q1–Q3 answered by the owner 2026-12-18 (they changed stages 5 and 6);
 §0 Q4 is answered (b, 2026-12-18; confirmed by the owner 2026-12-19). Before stages 4, 5 and 6: their boards (§5).
 **Date:** 2026-12-18
 **Topic:** [`newsletter.md`](../topics/newsletter.md), [`forms.md`](../topics/forms.md),
@@ -371,7 +372,7 @@ Told to the consuming project with stage 8; it is new API, nothing existing chan
 - **`signUpTexts`** — the sentences of the page, the mail and the default form; defaults in
   `SignUp\SignUpTexts::DEFAULTS`; a project declares only the ones it words differently, whole sentences,
   plain text, in `App/Config/signUpTextsConfig.inc.php`. Placeholders: `{titel}`, `{adresse}` (masked on the
-  page), `{bis}` (expiry); a wrong key or placeholder fails naming file and key.
+  page), `{bis}` (expiry), since stage 4 `{datum}` (day of the confirmation) and `{dauer}` (validity of the link); a wrong key or placeholder fails naming file and key.
 - **`SignUp\SignUpRequests::request(string $handOverKey, string $email, string $language, array $payload): void`**
   — the one call a project's form makes. It returns nothing the visitor could be told (decision 9); an
   unknown key throws `\InvalidArgumentException` (decision 15 — a programming error, not a visitor's).
@@ -394,6 +395,8 @@ Told to the consuming project with stage 8; it is new API, nothing existing chan
   of what it creates and look it up first, the operator may repeat (decision 18); re-validate the payload
   — it may be days old (decision 22); give the advertising yes only through the `MarketingRecords`
   instance it receives, `consentByPerson()` for `PERSON`, `recordConsent()` for `OPERATOR` (decision 12);
+  before `consentByPerson()` ask `refusedSince($request->email, $request->confirmedAt)` and give no yes when it
+  is true — a repeat must not lift a «no» given after the click (2026-12-19);
   refuse with a reason a person can read; never put a payload value into a mail.
 
 ## 5. Boards owed (developer canvas, checked against backend-screen.md before the owner sees them)
@@ -489,8 +492,8 @@ entities. Points settled while building:
 - No database defaults on the columns: the tables are new, nothing of the running release inserts into
   them. A later column comes with a default (expand-only).
 - `signup_mail` has only the plan's index `(email, handover_key, queued_at)`; deleting a request's mail
-  rows (stages 5 and 7) filters by `request_id` without an index — add one there if it is measured slow
-  (expand-only).
+  rows (stages 5 and 7) filters by `request_id`: the index came with stage 7
+  (`Version20261219100000`).
 - The harness creates the database with `utf8mb4_general_ci`, so that A5 proves the tables name their own
   collation.
 
@@ -652,7 +655,7 @@ saw the rendered mail before the commit. Points settled while building:
   `MarketingRecords` instance):
   - `request()` — the hand-over by key (unknown → throws, decision 15); the address trimmed and lower-cased;
     behind the per-address lock (S6) and in ONE unit of work: an identical OPEN request (same `payload_hash`,
-    `pending`, not expired) → nothing (decision 2); else insert the row with `expires_at` = now +
+    `pending`, not expired) → nothing (decision 2; since 2026-12-19 its mail again after 24 hours, «After the merge»); else insert the row with `expires_at` = now +
     `linkHours()`; then the mail decision — `MailVeto` says undeliverable → `mail_note = undeliverable`
     (decision 11, owner Q5 a); the hand-over's cap reached in any of its windows (count of `signup_mail` rows of
     address + key) → `cap` (decision 14); else queue the mail and add a `signup_mail` row. An
@@ -683,6 +686,43 @@ saw the rendered mail before the commit. Points settled while building:
 
 ### Stage 4 — the confirmation pages `/bestaetigung/<token>`
 
+**Built 2026-12-19** — module-newsletter-signup 125/0 (sections C and P), stateless-action 79/0. No migration. Board
+S2 as approved; pictures of every state for the owner. Points settled while building:
+
+- **The units, for stage 5:** `confirm()` = the claim `SignUpRequestRepository::claimClick()` (unit 1, one autocommitted
+  statement) + the private `SignUpRequests::handOver(int $id)` (units 2 and 3). `handOver()` takes any CLAIMED row — state
+  `confirmed`, `attempts` raised — and reads confirmer, origin (`release_origin` for an operator), time and actor from it.
+  Stage 5 adds `claimRelease()` and `claimRepeat()` beside `claimClick()` and calls the same method; `finish()` and
+  `fail()` need no change. Harness C7 and C8 run a `failed` and a left-over `confirmed` request through it again.
+- **`attempts` names the run:** every claim raises it, `finish()` / `fail()` write only while it is still the run's number.
+  A run overtaken by a repeat (a slow process, the repeat after 10 minutes) rolls its own writes back and leaves the row
+  to the other one (C9).
+- **`confirm()` returns a word** (`CONFIRMED`, `ALREADY`, `EXPIRED`, `INVALID`), not the result: the page reads it from the row.
+  It throws only when the click itself could not be stored; the action catches that too and answers 303 to the page, which
+  then still shows the button.
+- **The second of two POSTs waits** for the running hand-over (it passes the marketing records' writers' lock once), so a
+  double click does not read «Bestätigt — wir melden uns» of the moment in between. `confirmed` without a result reads
+  as that page otherwise (the process died).
+- **`?erledigt=1` only from the POST that confirmed.** A later POST is sent to the page without the flag and reads «wurde am …
+  bestätigt» (board states 3 and 4).
+- **The constructor** takes the `MarketingRecords` instance as a LAST, optional parameter (null = `create()` at the first
+  hand-over), so existing calls keep working and a `request()` builds none.
+- **Texts:** 14 keys `page…` in `SignUpTexts`, worded as the board; two new placeholders, `{datum}` (the day of the
+  confirmation) and `{dauer}` («7 Tage», «1 Tag», «36 Stunden» — the validity THIS link had, from the request, since a
+  hand-over may declare a shorter one). A heading is the browser tab too and takes no `{adresse}`.
+- **The blocked address has two sentences.** The stored reason `blockedText` names no address (stage 2: it is shown on the
+  operator's list); the board's sentence names the masked one. The page shows `pageBlockedText` when the stored reason is
+  `blockedText` as worded now, else the stored reason as it is. A project that words one differently words both.
+- **The error of a missing hand-over** reads «geschenkabo» ist nicht mehr eingerichtet. — not «Übergabe … ist nicht
+  registriert» as below: the word «Übergabe» appears on no screen (board answer 4), and `resend()` says it the same way. Any
+  other error is the exception's message, cut to 1000 characters; the full one is in the error log.
+- **The masking** is `Marketing\AdvertisingAnswers::masked()`, called by the controller (`Ui\`), not by `SignUp\`.
+- **Settled by stage 5:** the page tells a person's confirmation from an operator's release. After a release that was refused
+  or failed it has words of its own (`pageReleased…` in `SignUpTexts`), not the operator's sentence («Hat am … nein gesagt …»)
+  and not «Ihre Bestätigung ist gespeichert». Taken as built, see stage 5.
+- **The page approved by the owner 2026-12-19, with the board's margin on a phone:** the shared skeleton gives the card 1 rem
+  around it up to 40 rem wide — so «Abmelden» and «Werbung per E-Mail» have it as well.
+
 The pair of ADR-062 decision 10, the shape of `AdvertisingController`. Board S2 first.
 
 - **Controller** `src/Ui/Controllers/Main/ConfirmationController.php`:
@@ -695,7 +735,7 @@ The pair of ADR-062 decision 10, the shape of `AdvertisingController`. Board S2 
   - Every answer `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`; the template gets the
     address masked only; texts from `SignUpTexts`; the module's public skeleton.
 - **`SignUpRequests::confirm()`** — the three units of §2.1; `confirmed_by = person`, origin
-  `signup:<id>`; the hand-over not registered any more → `failed` «Übergabe «…» ist nicht registriert»;
+  `signup:<id>`; the hand-over not registered any more → `failed` «Übergabe «…» ist nicht registriert» (built with another sentence, above);
   after `done` or `refused` the payload is emptied (decision 19); a second POST finds the request no longer
   pending and shows its result (owner Q12).
 - **Config:** `reservedRoutes` `/bestaetigung` → `confirmation/page`, `/bestaetigung/bestaetigen` →
@@ -718,6 +758,46 @@ The pair of ADR-062 decision 10, the shape of `AdvertisingController`. Board S2 
   fixture is needed to reach the page until stage 6.
 
 ### Stage 5 — the operator's list: release, resend, repeat
+
+**Built 2026-12-19** — module-newsletter-signup 148/0 (section O), navigation-seeds 44/0, listing 46/0, backend-dashboard 52/0, backend-access 100/0. No migration. Board S1 (`AnmeldungListe`) as approved; pictures of every state for the
+owner. The board answers of §5 replace the older words below. Points settled while building:
+
+- **The four words** live in `SignUp\SignUpStatus` only, once for a row and once as SQL. A `confirmed` row younger than
+  10 minutes is being created right now: «wartet», result «Wird gerade angelegt.», ⋮ only «Öffnen». Older, it is «Fehler».
+- **«Verwerfen …» is offered for every «Fehler»**, also for the interrupted one (`confirmed`, older than 10 minutes), not
+  only for `failed`: the operator sees one word, so it has one set of actions (board).
+- **Question and step are one action each** (GET asks, POST does), as on the other screens: there is no
+  `confirmReleaseAction`; `releaseAction` and `repeatAction` are the two pinned ones. The tabs are the actions `list` / `done`.
+- **`repeat(int $id)` without an actor:** nothing records who repeated; who confirmed stays.
+- **A refused release ends the request** (`handed_over` / `refused`, decision 18): the dialog stays with the reason and the
+  typed origin, the row moves to «Erledigt». The link in the person's mail is then used up; to take back a «no» the
+  person signs up again (said in the help). An undeliverable address is refused the same way.
+- **What the person reads afterwards** on the own link (open since stage 4), by `confirmed_by = operator`: refused →
+  «Anmeldung nicht möglich» / «Diese Anmeldung konnten wir nicht abschliessen. Bitte melden Sie sich nochmals an.»; failed
+  or interrupted → «Wir melden uns» / «Ihre Anmeldung «{titel}» ist bei uns in Bearbeitung. Wir melden uns bei Ihnen.»;
+  done → unchanged, «bestätigt am …». Keys `pageReleasedRefusedText`, `pageReleasedFailedHeading`,
+  `pageReleasedFailedText`; the operator's sentence never reaches the page. The wording is the owner's.
+- **`blockedText` and `pageBlockedText`:** the list needs no third text. It shows «Abgelehnt: » and the stored reason; that
+  one names no address, the page's names the masked one.
+- **Framework words for the board's «Abo»** (a hand-over may be anything): list «Nicht angelegt. Nochmals versuchen.»,
+  window «Die Person hat bestätigt, die Anmeldung für «…» konnte aber nicht angelegt werden. Grund: … (Versuch n).» — after a
+  release «Die Anmeldung für «…» ist freigegeben, konnte aber nicht angelegt werden. Grund: … (Versuch n).».
+- **«Eingabe»** shows a project form's fields under their payload keys («Beschenkte person»): the contract has no labels.
+- **The cap's sentence** says when the next mail is possible («Wieder möglich ab …»), and the window already says it
+  instead of asking.
+- **`tests/listing.php`** scans `src/SignUp/Ui/` as well (the trait stands there, not below `src/Ui/`).
+- **Approved by the owner 2026-12-19:** the list and the window of a sign-up. The other views (release, questions, help,
+  dashboard, the person's page after a release) are not shown to him one by one (his word the same day: a screen shows its
+  worth in the application); they were checked against the board and [`backend-screen.md`](../01-handbook/backend-screen.md)
+  without a deviation, he tests them in the application.
+- **Open points taken as built 2026-12-19** — not put to the owner one by one, each can change later:
+  - the texts of the person's page after a release (above). One of them fits less well: after a release refused for an
+    UNDELIVERABLE address it says «Bitte melden Sie sich nochmals an.», but a new sign-up gets no mail while the address
+    is blocked;
+  - a refused release ends the request (above): the link is used up, the person signs up again;
+  - a project form's fields stand in «Eingabe» under their payload keys (a known limit, `newsletter.md` `## pending`);
+  - a «Fehler» older than 12 months whose repeat succeeds loses its proof at the next cleanup
+    (`newsletter.md` NEWSLETTER-SIGNUP-REPEAT-001).
 
 Board S1 first; §0 Q3 answered 2026-12-18 (roles by config, S11).
 
@@ -775,6 +855,31 @@ another module's layout», LAYOUT-MODULE-001; ADR-064 addendum. Harness `tests/l
 
 ### Stage 6 — the default form: an action reached through a navigation entry
 
+**Built 2026-12-19** — module-newsletter-signup 110/0 (new section F), layout-module 27/0. No migration. Points settled
+while building:
+
+- **`formLead` is neutral** (owner 2026-12-19): «Neuigkeiten per E-Mail. Sie können den Newsletter jederzeit wieder
+  abbestellen.» — the board's sentence promised a shop and a monthly rhythm, which a framework default cannot; a project
+  words its own in `signUpTexts`.
+- **The four form texts take no placeholder** — the page names its subject itself.
+- **The privacy line** is not in the shared partial (board answer 8: unchanged) and not in `SignUpTexts` (a plain sentence
+  cannot carry a link): `subscribeAction.tpl.php` puts it in front of the partial's `</form>`, which is where the board draws
+  it and works with a project's own partial; its words are UI texts (`newsletter.signup.privacy` with `{$link}`,
+  `newsletter.signup.privacyLink`; de, en, fr). «The website's privacy page» = the first ACTIVE navigation entry with the
+  action `privacy` in a slot of module-frontend, references skipped. Whether its content document exists is not asked: the
+  footer links the same entry.
+- **`nav.subscribe`** («Newsletter») comes from the new `res/i18n/{de,en,fr}.json` of the module — live, not seeded. Beside it
+  since the merge **`nav.thanks`** («Danke», «Thank you», «Merci»): an entry for the thank-you page showed the raw key in the
+  metadata list. Neutral on purpose — the key is `nav.<action>`, and the website's own page `/thanks` has the same action.
+- **The redirect is a 303** (the website's contact form answers 302). A thank-you entry that is switched off counts as none.
+- **The check for the website comes first in all three actions**, also in `thanksAction()`: one private method, one answer.
+- **An exception of `request()`** (no database) is not caught: an error page, the same for every address.
+- **A guard-refused blur check** (no `X-CSRF-Token`) answers the kernel's fetch envelope `status: error` with HTTP 200, as
+  for every fetch POST — the harness checks that no verdict comes back.
+- **Title and meta tags:** without metadata `<title>`, `og:title` and `twitter:title` are the site's name, the description is
+  empty; the canonical and hreflang are the alias's. Both pages stand in the backend's metadata list under the website (owner
+  2026-12-19, META-LAYOUT-001; harness F14) — the thank-you page only where the project gave it an entry of its own.
+
 Board S3 first; §0 Q1 and Q2 answered 2026-12-18, Q4 confirmed 2026-12-19: the website's layout by
 `layoutModule` (stage 6a, built) in `src/Ui/Config/Main/signUpControllerConfig.inc.php`. The first stage a
 visitor can reach. *Changed 2026-12-18 (owner): no reserved route `/newsletter`, the blur check, the
@@ -824,6 +929,32 @@ website's skeleton.*
 
 ### Stage 7 — retention
 
+**Built 2026-12-19** — module-newsletter-signup 112/0 (new section D; E4, A4, A8, A13a/b, A14 and one fixture row of Q
+adjusted). One migration, `Version20261219100000`: the index `idx_signup_mail_request` on `signup_mail (request_id)`.
+Built beside stage 4 (in parallel): the harness creates the confirmed and handed-over rows itself. On the merged tree it
+also opens the page of a request the sweep deleted: before «Link abgelaufen», after 404 «Link ungültig» (D10). Points
+settled while building:
+
+- **One rule, one place:** `SignUpRequestRepository::deleteOverdue($now, $limit)`, used by the job and by the sweep; the
+  two periods are the job's constants. Per state one look-up and ONE `DELETE` over both tables that asks the whole
+  condition again — a request released in between stays, with its mail rows (harness D7).
+- **At exactly 30 days / 12 months the row goes;** a second earlier it stays. The end of a proof counts from
+  `confirmed_at`, not from the submit; a refused hand-over is `handed_over` too (S4) and goes with the same rule.
+- **`confirmed_at` NULL on a `handed_over` row → never deleted:** without a confirmation time no end is known. No code
+  path writes such a row; if one exists, somebody has to look at it.
+- **The database subtracts the months, not PHP:** on a 29.2. PHP's `-12 months` is the 1.3. of the year before and
+  would delete a proof a day early; `DATE_SUB` stops at the 28.2.
+- **The index was measured** (MariaDB 11.4, one mail row per request): a batch of 100 took 43 / 419 / 1 988 ms with
+  2 000 / 20 000 / 100 000 requests without it and locked the whole of `signup_mail` meanwhile — a submit of another
+  visitor waited; with it 1 to 2 ms and no wait. The look-up needs no new index: `created_at` is asked beside
+  `confirmed_at`, so (state, created_at) serves it.
+- **The sweep** runs at the end of every `request()` that did not throw (an identical submit too), after the unit and the
+  address's lock, up to 100 rows over both states together (`SignUpRequests::SWEEP`). A failure is logged and does not
+  reach the visitor. Inside a caller's open unit of work it does nothing — its locks would last until the caller's commit;
+  the next request or the job takes the rows.
+- **Not touched:** the rendered confirmation mail in the outbox holds the address beyond the request
+  (MAILING-RETENTION-001).
+
 - **Job** `signup-retention` («Anmeldungen aufräumen», `SignUp\Jobs\SignUpRetentionJob`, `runAs`
   `CRON_JOB`, NO `defaultSchedule` — it deletes, jobs.md): not confirmed → deleted 30 days after the submit
   (owner Q3 a); handed over → the row deleted 12 months after the confirmation (Q3 b; the payload is gone
@@ -838,6 +969,30 @@ website's skeleton.*
 - **Harnesses to ask for:** `module-newsletter-signup`.
 - **Owner looks at:** Service › Jobs lists the job without a schedule. **Manual check (deploy):** set a
   schedule per installation (operator's step, as `newsletter-retention`).
+
+### After the merge — two findings of an independent review (2026-12-19)
+
+- **A repeat lifted a «no» given after the click.** The click on Monday, the hand-over failed, a «no» on Wednesday, the
+  operator's «Nochmals versuchen …» on Friday: `byPerson()` took the «no» away. It now asks
+  `MarketingRecords::refusedSince()` behind the writers' lock and refuses with `withdrawnText`; the page has
+  `pageWithdrawnText`. Compared to the second, both times from PHP's clock; in the same second the «no» counts. A «no»
+  from before the click is lifted as before, one the person took back since does not count. The other runs of a
+  hand-over: an interrupted one goes through the same `repeat()`; a link opened again starts none; an operator's
+  release asks `operatorRefusal()` every time. Not covered: a second «no» of an address that held one before the click —
+  its time is not stored (NEWSLETTER-SIGNUP-NO-001).
+- **An exception while a request is stored was a 500.** `SignUpController` logs it and the form shows its ordinary error.
+- **The same sign-up again sends the mail again** (owner 2026-12-19; ADR-064, second addendum). `request()` finds the open
+  request (`openIdentical()`, a plain read — a locking one over the hash would lock the gap beside it), locks it by its id
+  (`lockOpen()`, shared with the resend) and queues its mail (`mailAgain()`). Settled while building:
+  - the 24 hours are counted on the request's own last mail, besides the hand-over's cap (`MAIL_AGAIN_SECONDS`);
+  - the validity starts anew with the mail (`renewLink()`, after the outbox took it), never shorter than before; the
+    same link, no new secret; a submit that sends no mail writes nothing, not even another mail note;
+  - `OVERDUE` of `pending` asks for an expired link as well — the request could be older than 30 days with a valid link;
+  - the page of an expired link names the hand-over's hours, not the time since the first submit;
+  - the history says «Nochmals angemeldet, Mail erneut gesendet» / «Besucher» («… Mail gesendet» for a first mail);
+  - texts: a section in the list's help, the end of the link in the window's help, the 24 hours in the help of «Freigeben …»,
+    and one sentence more on the thank-you page (board S3, answer 7): «Eine weitere E-Mail senden wir frühestens 24 Stunden
+    nach der letzten.» — the person's pages that say «melden Sie sich nochmals an» lead there. Approved by the owner 2026-12-19.
 
 ### Stage 8 — docs and release
 

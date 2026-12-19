@@ -5,8 +5,12 @@ against the recommendation); the answers are recorded in the
 [ADR-043 addendum 2026-12-18](../02-decisions/adr-043-order-status-and-stock-movements.md#addendum-2026-12-18--p7b-stock-owner)
 and worked into this plan; §14 is worked off. **Stage 1 built 2026-12-18** (the journal ledger —
 §12 «Settled while building»); **stage 2 built 2026-12-18** (figures, cost price, Lager › Bestand /
-Bewegungen, the article list and window, the measurement — branch `stock-stage-2`, not merged; its
-readings in §12 «Settled while building», for the owner's look); stages 3–7 not built. Triage
+Bewegungen, the article list and window, the measurement; its
+readings in §12 «Settled while building», for the owner's look); **stage 3 built 2026-12-19**
+(manual movements, the window «Lagerbewegung», the help texts); **stage 4 built 2026-12-19**
+(go-live, «Lager in Betrieb nehmen») — both approved by the owner 2026-12-19, stage 3 with a guard
+until the go-live step is done (§12 stage 3 point 9); **stage 5 built 2026-12-19** (the stocktake);
+**stage 6 built 2026-12-19** (the «verfügbar» hint, «Bestand per Stichtag»); stage 7 not built. Triage
 ([`triage.md`](triage.md)): data model defined (§4), questions decided (§13), dependencies built
 (P7 slim's seam, §3), effort estimated (§12). **One item stays open, deferred:** what «erledigt,
 nicht lagerwirksam» for collective orders means (ADR-043 addendum 2026-12-04 point 8) — described
@@ -611,6 +615,184 @@ owner confirms or corrects them at his look (none changes what is booked):
 12. **K40** (stage 1's «no stock code reads «führt Bestand»») is narrowed to the write path: the
     repository's two screen queries filter by the flag (what is SHOWN, Q3); `heldBy()`, `sumsOf()`
     and `onHandAt()` still never read it.
+
+**Stage 3 (2026-12-19)** — `stock_document` (migration `Version20261219110000`, schema only),
+`Stock\Entities\StockDocument`, `StockDocumentRepository`, `StockBook` (`record()`, `reverse()`),
+`StockDocumentDraft` / `StockDocumentLine`, `MovementWriter::forDocument()`; the window
+«Lagerbewegung» and the document view (`Ui\StockDocumentControllerTrait`, `StockDocumentForm`),
+mounted under `/backend/order/stock-document`; «+ Wareneingang» | ▾ on Bestand and Bewegungen,
+«Wareneingang …» / «Korrektur …» in Bestand's ⋮; the help texts of §8. Harness
+`tests/module-article.php` M1–M10, `tests/module-article-stock.php` U1–U15. Readings — none changes
+an owner answer:
+
+1. **B3 is drawn** (board «Lager · 3», 3a–3f) and built after it, with 3e / 3f: the document opens
+   from the lock in Bewegungen and «Stornieren …» books the counter document.
+2. **One column more than §4.1: `reverses_id`** (unique). Without it a document could be reversed
+   twice, and the view could not name its counter document. A counter document is a Korrektur and
+   can itself be reversed.
+3. **Signs**: only the Korrektur takes a minus sign in the window; Schwund and Bruch are typed
+   without one and deducted. The service lets an opening balance be negative (an import's
+   Übernahmedifferenz, §11).
+4. **What the window takes**: articles with «Führt Bestand» only — a booking on another article
+   would show nowhere. An inactive one by its typed number, not in the picker. The service does not
+   read the flag (Q3).
+5. **The same article in two rows** is allowed; «Neu» is computed per row, each from the balance at
+   the time the row was opened.
+6. **An article never moved** shows Bestand «0», where the board drew «–»: zero is what the journal
+   holds. The unit column is wider than drawn (4.4rem), the window 46rem wide for every kind.
+7. **A double submit** books once (a one-time form key in the session); the second says so.
+8. **The live «Neu»** is a small block «balance» in the kernel's `core.js` — display only.
+9. **The window is approved (owner 2026-12-19), with a guard:** while the go-live step of stage 4 is
+   pending (`StockGoLive::pending()`) it refuses Korrektur, Schwund, Bruch and Anfangsbestand with one
+   sentence that names the step and where it is; nothing is booked. A goods receipt stays open. Built
+   when stages 3 and 4 were merged: the start of `StockDocumentControllerTrait::addAction()`, GET and
+   POST; the kinds are `StockKind::waitsForGoLive()`. It is the WINDOW's rule:
+   `StockBook::record()` stays open for a project's import. **«Stornieren …» stays open for every
+   document, whatever its kind:** a counter document repeats figures that are booked already and takes
+   none from a count, so before or after the step the sum is the same — and refusing it would keep an
+   error in the stock. Harness `tests/module-order.php` M76a–M77a (the real orders),
+   `tests/module-article.php` M11.
+
+**Stage 4 (2026-12-19)** — the registry `stockSources` (`StockSource`, `StockSources`,
+`StockSourceDocument`, `StockResyncResult`), `StockGoLive` / `StockPendingGroup`,
+`StockMovementRepository::heldByEach()`, `Ui\StockGoLiveTrait` with three templates; module-order's
+`OrderStockSource`, `OrderService::resyncStock()`, `OrderPhase::holdsOpenStock()`. No migration, no
+setting. Harness `tests/module-article.php` S10a, `tests/module-article-stock.php` G1–G6,
+`tests/module-order.php` M73–M81. Settled while building (details: `article.md` `## stock go-live`):
+
+1. **«Done» is derived, not stored**: the step stands while the journal misses the target of an order
+   in Termin or Geliefert. A new installation never sees it; a failed order keeps it with the
+   remaining count. It also returns when a status is moved to another phase in the master data —
+   the effect is right (those orders are out of step), the words «noch nicht in Betrieb» are not
+   quite. **Owner 2026-12-19: the wording stays**, also when the bar returns.
+2. **The confirmation is a window** (`partials/postConfirm`, the rule for a batch after a last look),
+   not a modal question: its result links orders, which open as windows. The partial got an
+   optional `backLabel` (default «Zum Journal»).
+3. **One failure does not stop the run.** A locked order is passed by without waiting; an order whose
+   consumed goods would come back is named («den Auftrag öffnen, speichern und den Grund angeben»)
+   — the run has no reason to give. Repeat = the same button.
+4. **Web request, not a job**: 4.7 ms per order measured, 5000 orders 23 s. A run starts no new order
+   after 20 s; «Weiter» takes the rest. No cron entry is needed for a one-time step.
+5. **The orders are not written** — no version, no row in «Verlauf». The movements carry trigger
+   `resync`, the user who clicked and the time of the run.
+6. **Service lines count**: an order with only service lines is missing in the journal too (Q3 — every
+   article line is journalled) and is part of the figures in the bar.
+7. **Closed orders are not taken over (owner 2026-12-19)** — §6.5, §11 name Termin and Geliefert.
+   One that is written later books its consumption then; that is corrected by hand.
+8. **Left to stage 5 (the order of the steps: done 2026-12-19)**: the board's box «Inventur — Anfangsinventur noch nicht gebucht →» that
+   follows the step (it needs the stocktake table), and the order of the steps: the count time of
+   the opening stocktake must lie AFTER the go-live, else delivered orders are deducted twice.
+   The window «Lagerbewegung» asks `StockGoLive::pending()` (stage 3, point 9). The ORDER of the steps is
+   built with stage 5 (its point 11); the box is not built — the bar and its window name the count already.
+9. **Name and screen approved (owner 2026-12-19):** «Lager in Betrieb nehmen», the bar and its window.
+
+**Stage 5 (2026-12-19)** — `stocktake` / `stocktake_line` (migration `Version20261219130000`, schema
+only), `Stock\Entities\Stocktake` / `StocktakeLine`, `StocktakeRepository`, `StocktakeReader` (the
+list: live while open, frozen afterwards), `StocktakeService` (`open()`, `enter()`, `book()`,
+`discard()`), `MovementWriter::forStocktake()`, the screen Lager › Inventur
+(`Ui\StocktakeControllerTrait`, `StocktakeListing`, mounted under `/backend/order/stocktake`), both
+prints (`Pdf\StocktakePdf`), the warning: scope `stocktake` (`StocktakeOpenWork`) answered by
+module-order's `ReservingOrdersCheck` over `SalesOrderRepository::reservingVariants()`. Harness
+`tests/module-article-stock.php` O4 / I1–I26, `tests/module-article.php` I1–I11 (N3, K40, B1, B3, S10
+extended), `tests/module-order.php` C3 / M82, `tests/navigation-seeds.php`. Decided at build:
+
+1. **The table.** `stocktake_line.note` is left out (no field on the board). The line also stores
+   number, name and unit of the article, the stocktake the name of its scope: a closed list is read
+   from its own rows ALONE, so a renamed, renumbered, regrouped or deactivated article changes
+   nothing on it. `open_mark` (unique, NULL once settled) keeps «at most one open» in the database;
+   `replaced_by_id` is stored when the correction is closed. A settled list references its articles:
+   they can be deactivated, no longer deleted.
+2. **Which articles are listed while open**: the active ones that keep stock, an INACTIVE one only
+   while it had stock at the count time, and whatever was counted already — read live, so an article
+   created or starting to keep stock between opening and closing is on the list (expected quantity
+   0). Rows are stored for counted articles only until closing writes one for every article.
+   Discarding freezes the list as well; nothing is booked, the list screen shows no value.
+3. **A second stocktake with the same count time** finds the differences of the first inside its
+   expected quantity (their `effective_at` IS that time) and books only what is new. It must cover at
+   least what the first covered (refused on «Umfang»), so a list is valid or replaced as a whole;
+   the older one always points to the NEWEST correction. The correction starts with the
+   counted quantities of every closed one it replaces (owner 2026-12-19, instead of empty; an article
+   counted in several: the newest wins): unchanged they give
+   no difference, so only the wrong figure is typed. The opening window says it beforehand.
+   **The closed list never changes, in nothing; the correction takes over its rest too** (review and owner
+   2026-12-19): every article that stood there stays on the new list, also when it keeps no stock any
+   more or moved to another group, and is valued with the cost price frozen there — from the newest
+   replaced list that has one, from the opening on; only an article without one there takes the
+   article's. A cost price wrong at that time cannot be repaired this way. Harness C11–C16.
+4. **An article a LATER stocktake already counted** takes no difference at an earlier count time
+   (refused per article at saving and closing): the later count set its stock, a second difference
+   before it would move today's stock away from what was counted. The same quantity is accepted, and so
+   is one taken over by a correction and left as it is (it books nothing).
+   **Owner 2026-12-19: the refusal stays** (the alternative was a counter movement at the later count time).
+5. **The count time may be ahead** (planned, printed, counted) — closing is refused until it is over.
+   Closing with nothing counted is allowed: it yields the valued list.
+6. **2 000 articles** (harness I21 over the 500 000 rows of V): one form with all of them would lose
+   the half — PHP's `max_input_vars` (default 1000) drops the rest without an error. The count window
+   shows 100 articles a page, saves the page it shows and leaves all others alone; search, pager,
+   prints, closing and discarding wait while typed quantities are not saved. Measured: the list
+   252 ms, saving a page 273 ms, closing 606 ms, the count list as PDF 40 ms (53 pages).
+7. **Screen against board**: «abgeschlossen» / «ersetzt durch Inventur n» instead of «gebucht»; in
+   the opening window the count time stands left and the scope right (the scope reloads the orders
+   below it, typing the time is not interrupted); the scope is the shared group field, its entry for
+   all reads «Alle Warengruppen» (owner 2026-12-19 — one wording on every filter); the closed list
+   marks «nicht gezählt» in the column «Gezählt» and offers the valued print only. The count list has
+   no write-in line in «Gezählt» (owner 2026-12-19): the cell is empty between the rules of its row.
+8. **`Finding` carries facts** (an optional array beside the sentence) so the warning can be a table.
+9. **`pdf/table`** counts the room of a row's rule before it decides on the page break: a ruled row
+   at the very bottom split over two pages (the count list has a rule on every row).
+10. **Known limits**: an order delivered before the count time but moved to Geliefert afterwards is
+    deducted by both the count and the order — the help says to move it first, or to count the goods;
+    a correction by hand after the count time that repairs the same mistake doubles it. The live
+    scope follows the group tree; a stocktake whose group was deleted is replaced by one over
+    everything only.
+11. **Never before «Lager in Betrieb nehmen» (owner 2026-12-19)**: (a) while `StockGoLive::pending()` finds
+    anything no stocktake is opened — one sentence names the step, as in «Lagerbewegung»; (b) closing asks
+    again, because the step can return; (c) a count time before the step is refused: when the step booked a
+    QUANTITY after it (trigger `resync`), for any article of the scope at opening, for the counted ones at
+    closing. Reservations do no harm. Else delivered goods are deducted twice. So an Inventur per year end needs
+    the step done before that day (said in the help). Harness `module-order` M76d, M77b;
+    `module-article-stock` I20a, L1–L4. Limits: `article.md` ARTICLE-STOCKTAKE-002, -003.
+12. **Never before an «Anfangsbestand» either (review 2026-12-19)**: the same refusal for a count time before
+    an opening balance that is not reversed — counted and added, it doubled the stock. An article a later
+    stocktake counted is exempt from 11 and 12: no difference is booked for it at the earlier time.
+    Harness I20b, L5–L8.
+
+**Stage 6 (2026-12-19)** — B6: `StockFigures::availableFor()`, module-order's `Stock\AvailabilityHints`,
+`OrderControllerTrait::stockHintsAction()`, core.js «row hints». B7: `Stock\StockAtList`,
+`Stock\StockAtCsv`, `Pdf\StockAtPdf`, `StockControllerTrait::atDateAction()` with its window and help.
+No migration. Harness `module-article` S601–S606, `module-article-stock` F601–F604 (F601b), `module-order`
+T601–T604, F601, M601–M603, `core-js` H1–H7. Built 2026-12-19, settled while building — the owner
+confirms or corrects:
+
+1. **Mark instead of a line** — the owner's decision of 2026-12-19 at his look, against the approved board «Lager · 5»
+   (a grey line under the row): the QUANTITY itself is marked while typing by a frame in the warning colour — the same family
+   of field marks as the red frame of an error (css-backend.md) —, «verfügbar 18 Fl.» is its hover title and its description for screen readers. A phone shows the mark
+   only (no hover).
+1b. **No hint without a recorded stock** (2026-12-19, proposed to the owner, who was informed; also not on the board): an article
+   that has no movement of a kind other than `source` shows nothing — before the opening stocktake every row would have been
+   marked. No setting, no tie to stage 4. One brought to 0 by a stocktake does get the hint. For stage 5: a count WITHOUT a
+   difference writes no movement (a movement moves something, §4.1), so an article counted 0 at stock 0 stays unrecorded.
+2. **Own reservation**: what THIS order holds in Termin is added back (board: «120 verfügbar inklusive
+   der eigenen Reservierung»). The whole order's, not the row's: moving a quantity between two rows changes nothing.
+3. **Two rows of one article share the figure**: the rows above are deducted first, so the second may
+   read «verfügbar 5 Fl.» or a negative figure. Returns, empty and unreadable quantities take nothing.
+4. **The phases** are a new order, Eröffnet and Termin, judged by the STORED status — a status chosen
+   in the select and not saved yet changes nothing. Exempt, deleted and locked orders show none.
+5. **When it refreshes**: the board says the figure comes with the article and is compared while typing.
+   Built instead: the browser sends the rows (300 ms after the last key) and the server compares — Rule 7,
+   and the only way two rows and the own reservation come out right. The unit is the ARTICLE's.
+6. **Stichtag**: today by default, a future day refused («Der Stichtag liegt in der Zukunft — höchstens
+   heute.»). For today the stock is the one of now.
+7. **What is listed**: every article that «führt Bestand», also with stock 0; an inactive one only while
+   it held stock that day. Without a cost price «–» (CSV empty), not in the total; the number of such
+   articles stands below the total. §9's year-end wording does not apply — the note «Arbeitsliste, nicht
+   die Jahresendliste. …» stands on PDF and CSV (board answer 8).
+8. **Warengruppe** in the window is the module's tree field (NAV-REF-PICK-001, decided after the board),
+   not the board's plain select.
+9. **The PDF** uses the shared report layout `pdf/report` (title right, company left, time and page in
+   the foot), not the board's drawn head; a negative figure is not red there.
+10. **CSV**: there was no CSV export in the framework to follow (EXPORT-SHEET-001 is open). UTF-8 with BOM, `;`,
+    title, note and product group above the head; a typed cell that would start a formula gets a leading apostrophe.
 
 ---
 

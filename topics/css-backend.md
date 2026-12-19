@@ -1,6 +1,6 @@
 # css-backend
 
-2026-12-18
+2026-12-19
 
 ## entry
 
@@ -154,7 +154,8 @@ itself into `public/` is NOT touched — that file belongs to the project.
 | Body, html base styles, slim scrollbars | `base/_elements.scss` |
 | CSS reset, incl. `[hidden] { display: none !important }` (the attribute always hides — HIDDEN-RESET-001) | `base/_normalize.scss` |
 | Button, form, card, alert, badge, table, modal, pagination | `components/_*.scss` |
-| The input LOOK of every text control (line, corner, ground, ink, focus ring) — `.be-input`, `.be-form__control`, `.be-form__field input/select`, `.be-form__param-row input`, `.be-list__filter-input` all `@include` it; geometry stays per rule. A control inside a `.be-list__row` is QUIET (`look.quiet`: no ground/line at rest, line on hover, field + accent on focus, an `aria-invalid` line stays) | `components/_input-look.scss` (mixins `look.rest` / `look.focus` / `look.quiet`) |
+| The input LOOK of every text control (line, corner, ground, ink, focus ring) — `.be-input`, `.be-form__control`, `.be-form__field input/select`, `.be-form__param-row input`, `.be-list__filter-input` all `@include` it; geometry stays per rule. A control inside a `.be-list__row` is QUIET (`look.quiet`: no ground/line at rest, line on hover, field + accent on focus, an `aria-invalid` field keeps its red frame and ring in every state) | `components/_input-look.scss` (mixins `look.rest` / `look.focus` / `look.quiet`) |
+| The MARK on a field — one family, always the field's own FRAME (owner 2026-12-19): **red** (`aria-invalid="true"`) = an error, does not save; **warning colour** `--be-warn` = saves anyway — `data-missing` (a value the next step still needs, with «— fehlt» at the label) or `data-warn` (a hint of the server: the order line's quantity above the stock, core.js «row hints»). No ground, bar or mixed colour of its own; on focus the line and a 2px ring in the mark's colour; also in a quiet table row; an error wins over the hint. `--be-warn` is the ink in Schwarz-Weiss (a black frame, white in dark) and only 2.1–2.3:1 on the card in Citrus, Coral, Lagune and Beere (light) | `components/_forms.scss` |
 | Form helpers instead of inline styles: one-column grid `.be-form__grid--single`, the address rows `.be-form__grid--street` (Strasse wide · Nr. 5rem) and `--place` (PLZ 6rem · Ort wide · Land 5rem — `_addressFields`, ui-patterns U4), fill grid `--fill`, warning hint `.be-form__hint--warn`, the 2FA enrolment's `.be-form__qr` and `.be-form__secret`, divider `.be-form__divider`, option column `.be-form__stack`, short input `.be-input--short`; a disabled `.be-choice` dims itself | `components/_forms.scss` |
 | The row ⋮'s context menu (owner 2026-10-22, MENU-001 in [`fetch.md`](fetch.md)): the fixed box `.z77-menu` core.js builds (above windows and help), the card `.be-menu` (surface, line, corner, shadow, min 12rem, max-height with scroll), `.be-menu__item` rows (icon + label, ≈ 2rem, accent on hover / focus), `--danger` red, `.be-menu__form` (a form around one item), `.be-menu__switch` (a real switch as a row — the Drive's «Aktiv»), `.be-menu__note` (+ `--error`, `--warn`); the open ⋮ keeps its hover look (`[aria-expanded="true"]`, `_list.scss`). ONE look for every row menu | `components/_menu.scss` |
 | Records listed in a dialog with per-record buttons (`.be-modal__rows` / `__row` / `__row-main` / `__row-name` / `__row-meta` — Drive trash, access rules); messages in an alert (`.be-modal__alert-list`); a fixed STATE line that stands in a dialog where a control would be — not a defect, not a warning (`.be-modal__alert--info`: `--be-accent-soft` ground, body text colour, a 25 % accent border, like `.badge--info`; first user the account dialog's «MWST-Konto des Mandanten — ab {Datum} …» instead of the switch «Nur durch Module bebuchbar», 2026-11-25) | `components/_modal.scss` / `components/_alerts.scss` |
@@ -281,11 +282,13 @@ default first), the panel anchors right inside the viewport.
 | Aufträge › Faktura-Journal | «Journal verbuchen …» (built 2026-10-23, ADR-054 — disabled with its reason while empty; opens the posting WINDOW, errors only while blocked — E16, 2026-11-12; the toolbar carries the tabs «Im Journal» · «Verbuchte Journale» and «Journal drucken») | confirm (built) |
 | Aufträge › Zahlungseingänge | «↑ camt.054 Upload» — the kernel `partials/upload` in its `cell` shape (a `<label>` with the text glyph «↑», not a `.be-icon`); the whole work area is the drop target (fetch.md UPLOAD-001) | create (built) |
 | Aufträge › Mahnungen | — (the toolbar carries the tabs «Fällig» · «Gemahnt» · «Erledigt» and the tab's tools — «Stichtag» or the filters; «Mahnlauf starten» the selection bar of «Fällig», «Per E-Mail senden …» of «Gemahnt»; built 2026-12-09, `debtor.md`) | n/a |
-| Aufträge › Lager › Bestand | EMPTY in P7b stage 2 (built 2026-12-18, `article.md`) — the plan's «+ Wareneingang» comes with the manual movements (stage 3); the toolbar carries the Warengruppe, «Bestand» (Alle / negativ) and «Status» | create (stage 3) |
-| Aufträge › Lager › Bewegungen | EMPTY in P7b stage 2 — the same as Bestand (board answer 4), «+ Wareneingang» with stage 3; the toolbar carries «Art» and the Warengruppe (built 2026-12-18, `article.md`) | create (stage 3) |
+| Aufträge › Lager › Bestand | **+ Wareneingang** \| ▾ (menu: Korrektur … · Schwund … · Bruch … · Anfangsbestand …) — each opens the window «Lagerbewegung» of its kind (P7b stage 3, built 2026-12-19, `article.md`); the toolbar carries the Warengruppe, «Bestand» (Alle / negativ) and «Status». The one-time step «Lager in Betrieb nehmen …» (stage 4) stands above the list's header, not here, until it is done | create |
+| Aufträge › Lager › Bewegungen | the same cell as Bestand (board answer 4); the toolbar carries «Art» and the Warengruppe (built 2026-12-18, the cell 2026-12-19, `article.md`) | create |
+| Aufträge › Lager › Inventur | + Inventur (built 2026-12-19, `article.md`); the toolbar carries the view tabs «Offen» · «Abgeschlossen» | create |
 | Kontakte › Kontakte | «+ Kontakt» | create (built) |
 | Newsletter › Newsletter | «+ Wie letzter Newsletter \| ▾» (split: Leer, Aus Vorlage …, Aus Newsletter …; built 2026-12-05, ADR-062 stage 5) | create (built) |
 | Newsletter › Marketing-Datensätze | «+ Datensatz \| ▾» (split: Adressen einfügen / CSV importieren …; built 2026-12-05, renamed 2026-12-17, ADR-063) | create (built) |
+| Newsletter › Anmeldungen | EMPTY — nothing is created by hand, a sign-up comes from a form only (built 2026-12-19, ADR-064 stage 5) | n/a |
 | Drive › Dokumente | «+ Hochladen» | create (built) |
 | Stammdaten › Mandant | «Speichern» («Mandant anlegen» while there is no record) | accent (ADR-033 addendum 2026-10-16); built as `confirm` — `editAct.tpl.php` still carries `be-btn--confirm` (pending) |
 | Stammdaten › Geschäftsjahre | «+ Geschäftsjahr» (`openButton`) | create (built) |
@@ -628,6 +631,8 @@ packages/module-backend/res/view/templates/
 
 ## known issues
 
+- **FIELD-MARK-ROW-001** — found and fixed 2026-12-19 (owner decision). In a quiet table row (`look.quiet`) the RED frame turned into the grey hover line while the mouse was on the field — the mixin's `:hover:not(:disabled):not([readonly])` outweighed its `[aria-invalid="true"]` — and on focus the ring was the accent's. The mixin now gives an error the red frame at rest, on hover and on focus and the red ring, as a field in a form has. Row fields without an error are unchanged.
+
 - **ROW-MENU-CENTRE-001** — fixed 2026-12-16 (owner: on hover the ⋮ is not centred, in every list). A v2 list's cell is narrower than its track: the row's subgrid takes its `.6rem` gap (and in the first column the row's padding) out of it, so a `1.6rem` track leaves a 16px cell for the 25.6px `.be-tree__menu`, which the cell clipped on the right. Now `.be-list__cell:has(> .be-tree__menu)` centres the button and lets it reach into the gap (`@media screen` — on paper the cell is a `table-cell`). Don't assume a track width is the cell's width. Measured in Chrome with tracks 1.6 / 2 / 2.5rem, as first and second column: off-centre 3–6px before, 0 after, row height unchanged. Hub rows (`.be-tree--hub`) have their own grid and were not affected.
 
 - **BADGE-BASELINE-001** — found and fixed 2026-12-11 (owner's screenshot, «Debitoren › Offen»:
@@ -832,7 +837,7 @@ packages/module-backend/res/view/templates/
   `template[data-row-template]`, `[data-row-add]`, `[data-rows-enter]` — Enter moves on and never saves, order.md ORDER-ENTER-001 — the contract in the core.js header), «autosize»
   (`textarea[data-autosize]`; `="title"` paints the first line as a title through a mirror
   `[data-autosize-mirror]` over the field — colour only, a bolder face would move the caret) and
-  «line sums» (`[data-sum]`, display only) and — since 2026-10-18 — «price mode» (`[data-price-mode]`: a price-mode switch re-converts the rows in place, the hidden `[data-price-mode-shown]` tells the server the mode the prices are in; ADR-043 addendum 2026-10-18 «the debtor carries the price mode»). The indent is visible without the script (`:has()` on the
+  «line sums» (`[data-sum]`, display only) and — since 2026-10-18 — «price mode» (`[data-price-mode]`: a price-mode switch re-converts the rows in place, the hidden `[data-price-mode-shown]` tells the server the mode the prices are in; ADR-043 addendum 2026-10-18 «the debtor carries the price mode») and — since 2026-12-19 — «balance» (`[data-balance]`: the new stock balance of a row while its quantity is typed, display only; article.md «manual stock movements»). The indent is visible without the script (`:has()` on the
   checkbox), the grip is rendered `hidden` and revealed by the script. **Deviation, recorded**: the ⇥
   indent is a checkbox shown as a toggle button, against the rule «on/off → `.be-switch`» — the owner
   asked for an indent control at the far left of each row (2026-10-18); a switch per row would weigh

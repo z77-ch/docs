@@ -1,6 +1,6 @@
 # pdf
 
-2026-12-15
+2026-12-19
 
 ## entry
 
@@ -42,6 +42,7 @@ SOURCE=/packages/module-debtor/res/view/templates/pdf/dunningNotice.tpl.php
 SOURCE=/packages/module-debtor/src/Pdf/JournalPdf.php
 SOURCE=/packages/module-debtor/res/view/templates/pdf/invoiceJournal.tpl.php
 SOURCE=/packages/module-order/src/Pdf/OrderPdf.php
+SOURCE=/packages/module-article/src/Pdf/StockAtPdf.php
 SOURCE=/packages/module-order/res/view/templates/pdf/order.tpl.php
 SOURCE=/packages/module-order/res/view/templates/pdf/deliveryNote.tpl.php
 SOURCE=/packages/module-financial/src/Pdf/ReportPdf.php
@@ -74,6 +75,7 @@ The framework writes PDFs through ONE facade, `Z77\Shared\Pdf\PdfDocument`, over
   - **`withCoreFont(fn)`** draws a block in Helvetica whatever the project configured and selects the font from before again, also after an exception. `pdf/qrBill` draws its whole payment part in it: the Swiss guidelines allow only Arial, Frutiger, Helvetica and Liberation Sans there. Running headers and footers keep the project's font even when the page turns inside such a block.
   - **An archived file keeps its fonts.** It is never re-rendered, so documents issued before a font change stay as they were; `PdfConcat` joins both kinds.
   - Verified 2026-12-15: `tests/pdf.php` L1–L15 (63/0); `creditor-recognition` 94/0, `module-order` 175/0, `module-mandator` 171/0, `module-financial` 602/0, `module-creditor` 248/0, `module-debtor` 833/0 — all without a project font, the documents as before.
+- **One baseline per row** verified 2026-12-19: `tests/pdf.php` 73/0 (F7, F8 new), `module-debtor` 835/0, `module-order` 212/0, `module-financial` 602/0, `financial-vat-return-ledger` 97/0.
 - **Page breaks:** `autoPageBreak($bottomMargin)` is where a FLOWED block (`paragraph()`, the table partial) breaks; a PLACED line (`text()`, `lines()`) never breaks the page — it switches the writer's automatic break off for the call (the payment part at y 192–297 would otherwise jump to a new page). `ensureSpace($mm)` breaks AHEAD of a block that must not split. `breakAt()` is the usable bottom edge (page height when the break is off).
 - **Rotated text — a stamp across the page** (owner 2026-10-13, decision (b) in `debtor.md`): `rotatedText($cx, $cy, $text, $degrees)` draws one line CENTRED on ($cx, $cy), turned counter-clockwise about it (45 = bottom-left to top-right), in the current font and text colour; it never moves the cursor or breaks the page. The writer (`PdfWriter::rotatedText()`) wraps FPDF's `Text()` in a saved graphics state with a rotation matrix — `q c s -s c x y cm 1 0 0 1 -x -y cm … Q` — so nothing drawn after it is turned. There is no transparency: the writer draws in order, so a watermark lies UNDER the content when it is the first thing on the page — drawn in the `onPageStart()` hook, which runs before any content, on every page including continuation pages. The invoice preview draws «Vorschau» this way (110 pt bold, grey 228, page centre, 45°); «KOPIE» / «ENTWURF» stamps would use the same call. Verified: `tests/pdf.php` J1–J5.
 - **Hooks and the bag:** `onPageStart()` runs after every `addPage()` (the running header), `onPageEnd()` when a page is left and at `output()` (the footer); both receive the facade. `set()` / `get()` is the layout's key-value bag its hooks read (the invoice sets `paymentPart` so the footer stays off the page that carries the QR-bill). `{nb}` in a text becomes the page count at output.
@@ -141,6 +143,8 @@ The framework writes PDFs through ONE facade, `Z77\Shared\Pdf\PdfDocument`, over
 - **PDF-PRINT-001** — don't assume the payment part was verified on paper or against the SIX validation portal: the geometry follows the style guide as known here (62 / 148 mm, 46 mm QR at 5 / 17 mm, the information section at x 118, the point sizes); the first live bill must be checked with the portal and a test scan (`## pending`). The scissors symbol is replaced by the text hint, which the guidelines allow for plain paper.
 - **PDF-LANG-001** — don't assume the invoice PDF follows the document's language: the labels («Rechnung», «Kundennummer», «Zahlbar bis», the payment-part headings) are German. The QR-bill headings may be printed in de / fr / it / en per the guidelines; a per-language label set arrives with the document texts (debtor.md DEBTOR-QR-LANG-001).
 - **PDF-LOGO-001** — don't assume a missing logo is reported: `pdf/letterhead` prints the logo only when the mandator's logo window stored a readable print variant (DMS document, `Logo\LogoFiles`; since 2026-11-20 no `logo_path` fallback); otherwise it prints nothing and says nothing — the dashboard step «Firmenlogo hinterlegen» is the hint. The variant is re-encoded as a PNG / JPEG FPDF reads; a file the writer still refuses prints the letterhead without it (logged).
+- **PDF-TABLE-003** — resolved 2026-12-19 (owner): don't assume `text()` and `paragraph()` at the same y share a baseline — `text()` centres in 1.2 × the font size, `paragraph()` in the given line height. In `pdf/table` the wrapping column therefore stood 0.35 mm lower than its neighbours (0.31 mm at 8 pt on 4 mm); with a wrapping column the one-line cells now go down by half the difference. Row heights, rules and page breaks are unchanged, so is a table with `wrap` null. Archived documents keep their bytes. Harness `pdf` F7, F8.
+- **PDF-TABLE-002** — resolved 2026-12-19: don't assume a row's `rule` takes no room. `pdf/table` left its 0.8 mm out of the page-break question, so a ruled row (a total) at the very bottom split: its first cell on one page, the rest on the next. It counts now; harness `module-article-stock` I22.
 - **PDF-TABLE-001** — don't assume more than one cell wraps: the table partial wraps ONE column (`wrap`, default the first, `null` = none), the others are one line and end in «…» through `fit()` when too wide (a number column never is). A second wrapping column is a change to the partial, not to a layout.
 - Don't assume `composer dump-autoload` picks up a classmap change in a PATH package: the root's `installed.json` caches the package's autoload section — `composer update z77/kernel` refreshes it (found 2026-10-06 when FPDF did not autoload).
 

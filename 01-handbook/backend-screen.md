@@ -303,12 +303,16 @@ disable-on-submit). A link or form that answers a FILE in the same tab carries
   entries names its own number «Nr.». Forms, help texts and PDFs write the word out
   («Kundennummer», «Rechnungsnummer»). A title starts with a capital letter («Fällig», «Bezahlt am»);
   a status value in a badge stays lower case («bezahlt»).
-- **Left or right — by what the column holds** (owner 2026-12-15, LIST-ALIGN-001). RIGHT: amounts,
-  counts, rates and running numbers (entry, invoice, order, customer). LEFT: everything else — text,
-  dates, status, and identifiers even when they are digits (account, article number, IBAN, UID, VAT
-  code). Title and cells always share the side. The sort arrow stands on the inner side: RIGHT of a
-  left-aligned title («Datum ↓»), LEFT of a right-aligned one («↓ Nr.») — the title keeps the edge of
-  its cells.
+- **Left or right — by what the column holds** (owner 2026-12-15, LIST-ALIGN-001; the running
+  numbers revised by the owner 2026-12-22). RIGHT: every figure one calculates with — amounts
+  («999.99»), quantities, counts, rates and percentages. LEFT: everything else — text, dates, status,
+  and every number that only NAMES something: the running numbers of entries, invoices, orders,
+  customers, creditors, receipts, stocktakes, newsletters («Nr.», «Re-Nr.», «Kd-Nr.», any «…-Nr.»),
+  the position of a line («Pos.»), the manual order («Reihenfolge»), and the identifiers of digits
+  (account, article number, IBAN, UID, VAT code). (Until 2026-12-22 the running numbers stood right;
+  the owner: only amounts right.) Title and cells always share the side. The sort arrow stands on the
+  inner side: RIGHT of a left-aligned title («Nr. ↓»), LEFT of a right-aligned one («↓ Betrag») — the
+  title keeps the edge of its cells.
 - A log or history is its **own navigation entry** (read-only list), not a toggle on another list
   («Änderungsprotokoll», not «gelöschte zeigen»).
 - A form's save is in the action cell, never at the end of the body.
@@ -377,6 +381,21 @@ disable-on-submit). A link or form that answers a FILE in the same tab carries
   A shared field partial gives its controls a `data-help-key` that does not depend on its name
   prefix and brings its help sections as a partial of its own, which every help of a form that
   renders it includes (`_addressFields` → `_addressFieldsHelp`, contact.md).
+- **A confirm page or window without a help of its own shows the help of the screen it comes
+  from** (owner 2026-12-22, HELP-INHERIT-001): «Per E-Mail senden …» of the invoices shows the
+  invoices' help, no second text to maintain. A help of its own only when the page explains what
+  the screen before does not. Its WARNING stays on the page («Alle Unterordner werden auch
+  gelöscht.», «Der Beleg wird storniert.»): what happens now and cannot be undone is read before
+  the click, never only in the help. Built (2026-12-22): the confirm's action calls
+  `$this->help->inherit(…)` with the origin screen's help as that screen attaches it (`HelpService`,
+  ADR-048; the trigger in the window's title bar or the top bar, never a toolbar) — keep the
+  arguments in one method the screen and its confirm share (css-backend.md HELP-INHERIT-001).
+- **No dash «—» in a text a user reads** (owner 2026-12-22, TEXT-DASH-001; designer's report):
+  a hint, a message, a refusal, a button, a confirm, a help text, a mail or a PDF says it with a
+  period or a comma («Rechnungsadresse. «Anpassen» …», not «Rechnungsadresse — «anpassen»»). A new
+  text is written so at once; an existing one is changed when its area is swept (or in a dedicated
+  scan). Not affected: the short dash «–» standing for an empty value or a range («1–5»), and code,
+  comments and `docs/`, which no user reads.
 - **A mark on a field is its frame** (owner 2026-12-19): red = an error, does not save; the warning
   colour = a hint or a value still missing, saves anyway. No tint, bar or icon of a screen's own →
   [`css-backend.md`](../topics/css-backend.md) (field marks).

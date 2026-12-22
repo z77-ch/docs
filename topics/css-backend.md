@@ -1,6 +1,6 @@
 # css-backend
 
-2026-12-20
+2026-12-22
 
 ## entry
 
@@ -597,7 +597,7 @@ packages/module-backend/res/view/templates/
 - When a list has view tabs → MUST NOT show a section title that repeats the active tab (LIST-TAB-TITLE-001, owner 2026-11-27; [`listing.md`](listing.md) rules): the `.be-list__section-header` without `.be-list__section-title` lays itself out (`justify-content: flex-end`, «Zurücksetzen» `margin-right: auto`) — MUST NOT add per-screen CSS for it.
 - When a column searches → its head MUST NOT show a magnifier (LIST-FIND-HIDE-001, owner 2026-12-15; from 2026-11-27 until then it showed on hover). The button (`.be-list__find-icon`, kernel `partials/listFindPop`) is clipped to nothing and takes no room, but MUST stay in the markup and focusable — it is the target of the row cells' `<label for>` and the keyboard's way to the search (focus outlines the head): MUST NOT use `display: none` / `visibility: hidden` and MUST NOT remove button or popover. An active search shows its value (`.be-list__find-value`, a `<label for>` of the button — the way back in when no row is left), an unreadable one in red with a wavy line. No exception since 2026-12-19 (`shownFinds` / `.be-list__find--shown` are gone): a cell of a searching column MUST be the search's `<label for>` — in a selection window too, where only the leading icon takes the entry (listing.md «The picker»).
 - When a column title sorts → it MUST carry an arrow only while the list is sorted by it (`data-sort="asc"` ↑ / `"desc"` ↓); a bare `data-sort` (sortable, not sorted) draws nothing — no ↕ (LIST-SORT-SIGN-001, owner 2026-12-15). A `ListDefinition` requires a default sort, so a list shows its arrow from the start; a tree and the content cards sort nothing and show none.
-- When a list column holds an amount, a count, a rate or a running number (entry, invoice, order, customer) → it MUST be right-aligned: `numeric: true` on its `Column` (→ `.be-list__col--num`) AND `.be-list__cell--num` on its cells; text, dates, status and identifiers (account, article number, IBAN, UID, VAT code) MUST stay left (LIST-ALIGN-001, owner 2026-12-15). The sort arrow follows from the modifier — `::after` a left-aligned title, `::before` a right-aligned one; MUST NOT place it per screen.
+- When a list column holds a figure one calculates with — an amount, a quantity, a count, a rate → it MUST be right-aligned: `numeric: true` on its `Column` (→ `.be-list__col--num`) AND `.be-list__cell--num` on its cells. Text, dates, status and every number that only NAMES something MUST stay left — the running numbers of entries, invoices, orders, customers, creditors, receipts, stocktakes («Nr.», «Re-Nr.», «Kd-Nr.», any «…-Nr.»), a line's «Pos.», the «Reihenfolge», and the identifiers (account, article number, IBAN, UID, VAT code): no `numeric`, the cell `.be-list__cell--mono` (every cell has tabular figures already); MUST NOT give such a cell `.be-list__cell--num` (LIST-ALIGN-001, owner 2026-12-15; owner 2026-12-22 moved the running numbers from right to left — only amounts right). The sort arrow follows from the modifier — `::after` a left-aligned title, `::before` a right-aligned one; MUST NOT place it per screen.
 - When a figure is NEGATIVE where negative is a warning (a stock on hand or available below zero — P7b, owner Q2 2026-12-18) → it MUST carry `.be-list__cell--negative` (red, `--be-danger`; `_list.scss`, after the cell's own colour) on the cell or on the figure's span in a window's facts, and keep its «−»; MUST NOT colour it inline or per screen. A negative CHANGE (a delivery in Lager › Bewegungen) is an ordinary outflow and stays uncoloured.
 - When the active view tab is drawn in the Schwarz-Weiss palette → it is the black FILL with white ink (dark: white with black ink; `--be-active` / `--be-on-active`, palette-scoped rules in `_shell.scss` and `_radiotabs.scss`; VIEWTABS-SW-001, owner 2026-11-27). MUST NOT declare `--be-active` outside the Schwarz-Weiss blocks or read it in a rule that is not palette-scoped; `.be-tabs` (group tabs) and the rail's active entry are NOT part of it (candidates, `## pending`).
 - When placing a screen's main action (ADR-033 rev. 2026-10-08) → MUST put the MOST FREQUENT action of the selected navigation entry into the action cell as a speaking `{action}.act.tpl.php` (a fragment module: an `act.tpl.php` its trait adds with `addPartials(…, 'hc1')`) with exactly ONE element: a `.be-btn--primary` (create), a `.be-btn--confirm` (something is written), a `.be-shell-add` picker (several kinds) or a `.be-shell-add--split` split picker (several kinds, one the default — main part runs it and its label NAMES the default, «Daten sichern», «Texteintrag», owner 2026-10-08; the chevron part opens the menu, the default listed first); the target per entry is the table in [action cell per area](#action-cell-per-area-target). MUST NOT put a second button into the action cell, MUST NOT give it own padding/radius/colours (the shell renders it inset in the island accent, owner 2026-10-08) and MUST NOT leave a migrated screen's primary button in the toolbar. An entry without a frequent action leaves the cell EMPTY.
@@ -1333,11 +1333,41 @@ packages/module-backend/res/view/templates/
 
 ## pending
 
+- **HELP-INHERIT-001 — a confirm page shows the help of the screen it comes from** (owner 2026-12-22, backend-screen.md §5):
+  built 2026-12-22, shared and opt-in in the kernel's `HelpService` (ADR-048):
+  `$this->help->inherit($path, $nameSpace, $context, $title)` with the origin screen's help exactly as that screen attaches it.
+  Unlike `attach()` it keeps a help the answer attached itself (either order), never puts the trigger into a list toolbar (a
+  confirm has none: window title bar or top bar), marks the block `data-help-inherited` and keeps the origin's topic id (the
+  KI-Assistent answers from it); `isInherited()` says which. A module keeps its origin's arguments in ONE place (debtor:
+  `dunningListHelp()`, `invoiceResultHelp()`, `invoiceFormHelp()`, spread into both `attach(...)` and `inherit(...)`). First
+  users, module-debtor: «Alle per E-Mail senden …» / «Erneut senden …» of the booking result (`confirmMail` → `bookingResult.help`,
+  «Hilfe: Fakturiert»), «Per E-Mail …» of the document window (`Backend/DocumentMail/confirm` → `form.help`), the dunning mail
+  confirmations of one notice and of the ticked ones (→ the dunning `list.help`). Their warnings stay on the page. Still to adopt
+  where a confirm has no help: module-order's «Per E-Mail …» (→ the order window's `edit.help`) and the other areas' confirm
+  pages, each when its area is swept. Checks: `kibot-assistant` (the service), `module-debtor` BM7h, BM22h, BD2h, DS4h.
+- **TEXT-DASH-001 — the dash sweep is done (2026-12-22), the harness run is owed** (owner 2026-12-22, backend-screen.md §5):
+  every package swept (kernel, api, article, backend, contact, creditor, debtor, dms, financial, mailing, mandator, member,
+  newsletter, order, receipt, vat), then one form each for the patterns the packages had solved differently: the mail subject
+  separator « · » (debtor, DMS ZIP; a stored subject in the old «—» / «,» form is trimmed without sender), the empty choice
+  «– wählen –», the action menu «Aktionen: «…»». Left on purpose: code, comments, docs, English developer messages, test
+  fixtures (typed input such as a reason or a name with «—»), the short dash «–». Stale expectations were adapted without a run.
+  **Owed:** the whole suite (`php tests/run.php all`): the sweep touched every area group (finance, sales, dms, content, auth,
+  member, api, backend, kernel, persistence, installer, mail, kibot, js); 41 harness files carry adapted expectations. Red
+  results are expected to be stale wording first, then real. A new text is written without «—» at once; a project's own
+  templates and translations keep theirs.
 - **Hint text into the help — the per-package sweep** (ui-patterns «Later», D4/D7; module-contact and
-  the shared `_addressFields` done in U4, 2026-12-08). Counts of the UI audit 2026-12-07 (`<small>(`
-  notes in labels / section titles and plain hint sentences, per package): debtor 31 · financial 23 ·
-  creditor 17 · backend 16 · dms 13 · newsletter 10 · mandator 8 · api 7 · receipt 7 · order 7 · the
-  rest together. ONE package per step, the owner picks the order; each step: every note → the help
+  the shared `_addressFields` done in U4, 2026-12-08; module-debtor and module-order done 2026-12-22). Counts of the UI
+  audit 2026-12-07 (`<small>(` notes in labels / section titles and plain hint sentences, per
+  package): financial 23 · creditor 17 · backend 16 · dms 13 · newsletter 10 · mandator 8 · api 7 ·
+  receipt 7 · the rest together; order 0 left by the rule (kept on purpose: the warnings of its
+  booking and delete confirmations, the print confirmation's state and address lines, the refusals of
+  «Status ändern» and «Fakturieren»); debtor 0 left by the rule (kept on purpose: the warnings in
+  its delete / discard / finalize / payment-delete confirmations, state lines such as «Mahngebühren
+  werden auf Konto … gebucht», «Weitere Zahlungseingänge folgen nach dem Übernehmen», the booking
+  result's e-mail count, and the `be-modal__alert` state lines). The debtor's «Mahnsperre», «Standard»
+  (Zahlungskonditionen) and «Rest als Verlust ausbuchen» are `be-switch` now (P11); the v1 rows of
+  Mahnstufen, Zahlungsziele and Zahlungskonditionen name their switch and ⋮ (`aria-label` «Aktiv: …» /
+  «Bearbeiten: …», P15). ONE package per step, the owner picks the order; each step: every note → the help
   section of its screen (backend-screen.md §5), on/off checkboxes → `be-switch` (P11, the debtor's
   «Mahnsperre» first), `aria-label` on a v1 row's switch and ⋮ (P15), where the package renders
   `_addressFields` its help renders `_addressFieldsHelp`. No hint guard harness (D4); when a

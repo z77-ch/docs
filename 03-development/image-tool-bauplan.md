@@ -4,7 +4,8 @@
 decisions of 2026-12-27 recorded in [`documents.md`](../topics/documents.md#pending) →
 `## pending` → DMS-IMAGE-OUT-001; this plan implements them and does not reopen them. §15
 answered by the owner the same day (all eight; Q1 with an upload-time warning, Q3 changed to an
-immediate recompute).
+immediate recompute). **Stage 1 built 2026-12-27** (package `z77/imaging`, branch `imaging-pkg`; see
+the §13 row for what is owed).
 **Sources (lab project «bildwerkzeug», a separate project outside this repository — its place on
 the maintainer's machine is noted in `docs/_local/design-lab.md`; read only):**
 `HANDOFF.md` (goal, flow), `docs/02-decisions/rechenkern-als-library.md` (the lab's draft ADR),
@@ -71,6 +72,36 @@ Nothing of this plan is built before both are given:
    takes over (sharpening table, encoder settings, base qualities) are taken from the lab **at the
    time of the verdict**, not from this text; a deviation is noted in the ADR.
 2. **The owner's approval of this plan**, with answers to §15.
+
+**Both given 2026-12-27/28:** the designer approved the prototype (owner 2026-12-27), the owner
+approved this plan and started the build the same day.
+
+### Board decisions (owner 2026-12-28)
+
+Board «Bildwerkzeug im Drive» on the developer canvas, checked twice against `backend-screen.md`.
+The owner took all nine recommendations and changed the adjustment window himself:
+
+- **Crop and preview are two steps on two screens**, as in the lab prototype. Step 1 «Ausschnitt
+  wählen»: a LARGE dedicated preview image (not the 480 px `m`) with frame, corner handles and
+  thirds grid; slider «Motiv heranholen»; «Möglichst viel zeigen», «In die Mitte»; indicator
+  «Schärfe-Reserve» with its one short sentence; button «Zuschneiden». Step 2 «Vorschau»:
+  comparison original ↔ our version only, weight on both labels, «Ganzes Bild / 100 % / 200 %»;
+  format, sharpening and quality as three selects (one look per control kind); button
+  «Übernehmen», quiet «Ausschnitt ändern» and «Nächstes Bild».
+- The image-type line stands as its own row under «Zielordner» in the upload window.
+- The warning «2000 px, verlangt 3300 px» before sending needs a small extension of the kernel
+  upload component (the row's existing message line in the warning colour).
+- «Vorgabe (…)» is shown in all three selects (format, sharpening, quality).
+- Quality is a select of the lab steps 95 to 50 (not a free number 1–100).
+- Transparent picture into a JPG type with «einzeln anpassen» ON: original and previews are stored,
+  «Bild anpassen» opens at once without pre-computation, WebP preselected (PNG selectable); closed
+  without «Übernehmen» the image keeps «Fassungen fehlen».
+- Lab hint texts: the Schärfe-Reserve sentence stays on screen, the other two go into the help.
+- Frame and comparison slider are new controls, black and white in the backend's look.
+- No «Andere Datei wählen» (replacing goes through the upload with «überschreiben?», §15 Q4).
+- **«Originalbild unverändert ausliefern»** is not offered in a folder with an image type; it stays
+  in folders without one. Removing it altogether once every project uses image types is a pending
+  item.
 
 The board of §10 may be drawn and checked while the gate is open (a board is not a build); it is
 approved before stage 3.
@@ -545,11 +576,11 @@ engines the machine has. It is kept out of the Composer dist (`export-ignore`).
 | Stage | Deliverable | Tests (dev machine · host) | Owner checks by hand |
 |---|---|---|---|
 | **0** | Gate §2. Lab values frozen into the ADR draft. Board of §10 drawn and agent-checked | — | Designer's verdict; plan approved with §15 answered |
-| **1** | `packages/imaging` (Job, Output, engines vips/Imagick/GD, Probe, limits, errors, `res/srgb.icc`), root `composer.json`, split matrix, `packaging.md`, README, ADR-016 addendum. Owner's step first: split repo with an initial commit, Packagist entry | new `tests/imaging.php` (GD: pipeline order, crop, never enlarged, sharpening steps change pixels, three formats, orientation contract, transparency, pixel limit, determinism, error cases) · host: `engines.php` on all three engines — the same assertions plus colours of the wide-gamut and CMYK fixtures, no metadata, 45 MP JPG and WebP (the unconfirmed retry), several outputs from one master, time and peak memory per engine | The host run's result table: three engines green, times |
+| **1** | `packages/imaging` (Job, Output, engines vips/Imagick/GD, Probe, limits, errors, `res/srgb.icc`), root `composer.json`, split matrix, `packaging.md`, README, ADR-016 addendum. Owner's step first: split repo with an initial commit, Packagist entry. **Built 2026-12-27 (branch `imaging-pkg`), not merged.** OWED: the `split.yml` matrix entry — added only after the owner created `z77-ch/imaging` with an initial commit and gave the split token access (packaging.md rules); until `z77/imaging` is on Packagist, module-dms' new `require` must not reach `main` (packaging.md PKG-IMAGING-001). Not run yet: `tests/imaging.php` (owner decides the run), `engines.php` on the host | new `tests/imaging.php` (GD: pipeline order, crop, never enlarged, sharpening steps change pixels, three formats, orientation contract, transparency, pixel limit, determinism, error cases) · host: `engines.php` on all three engines — the same assertions plus colours of the wide-gamut and CMYK fixtures, no metadata, 45 MP JPG and WebP (the unconfirmed retry), several outputs from one master, time and peak memory per engine | The host run's result table: three engines green, times |
 | **2** | Image types in config: `ImageProfile` extended, `imageTypeDefaults`, validation, resolution of the three levels, health check `dms.imaging`, guidance note in the profile docs | new `tests/dms-image-types.php` (parse, throws, resolution, legacy untouched); `dms-variant-quality` unchanged · host: — | Dashboard line on the dev machine (GD only) with one image type configured |
-| **3** | Board approved. `Document.image`, adapter with stripper pass, save path (four byte paths, eligibility, refusal before storing, failure state), computation lock, auto crop, marks in list and details, rebuild by record + `--reencode` + old-ext blob removed, ETag with `sum`, slug rule (Q8) | `dms-image-types` extended (bulk values, auto crop, marks, rebuild idempotent, no token change on a second pass, collision); `dms-variant-quality`, `dms-media-invalidate` (old `.jpg` copy and blob gone after a format change), `dms-activity`, `dms-image-metadata` (outputs clean), `upload-component` · host: — | On the host: 10 images of 45 MP into an image-type folder (time per image, Drive thumbnails), rebuild trial run on a copy |
-| **4** | `candidates()` for image types, `mediaSrcset()` | `content-media-blocks` extended · host: — | A page with a tile: srcset in the source, `.webp` delivered, static copy written |
-| **5** | Per image: `adjustImage`, preview from the master, throttle, stale-edit check; Drive UI: switch, adjustment window, preview slider, upload-row warnings (Q1, Q2), recompute progress after a move or profile change (Q3) | new `tests/dms-image-adjust.php` (gates, CSRF, validation incl. crop outside / wrong aspect / foreign values, stale edit, preview files gone, throttle), `js-min-markers` · host: — | Switch on/off, crop, any format, 100/200 %, two browsers on one image, GD hint on the dev machine |
+| **3** | Board approved. `Document.image`, adapter with stripper pass, save path (four byte paths, eligibility, refusal before storing, failure state), computation lock, auto crop, marks in list and details, rebuild by record + `--reencode` + old-ext blob removed, ETag with `sum`, slug rule (Q8). **Built 2026-12-28 (branch `stage3`), not merged:** green on the dev machine `dms-image-types` 191/0, `dms-variant-quality` 104/0, `imaging` 80/0; also the health check `dms.imaging` (§12, deferred from stage 2) and the endpoint `recomputeImage` for the stage-5 loop. OWED: `dms-media-invalidate`, `dms-activity`, `dms-image-metadata`, `upload-component`, the host checks. Deviations: marks derived, not stored (§7); the stage-3 assertions of the other harnesses live in `dms-image-types` (sections G–I) | `dms-image-types` extended (bulk values, auto crop, marks, rebuild idempotent, no token change on a second pass, collision); `dms-variant-quality`, `dms-media-invalidate` (old `.jpg` copy and blob gone after a format change), `dms-activity`, `dms-image-metadata` (outputs clean), `upload-component` · host: — | On the host: 10 images of 45 MP into an image-type folder (time per image, Drive thumbnails), rebuild trial run on a copy |
+| **4** | `candidates()` for image types, `mediaSrcset()`. **Built 2026-12-28 (branch `stage4`), not merged:** the rule lives in `Images\MediaSrcset` (renderer and helper); merged 2026-12-28, the merge point `MediaSrcset::imageTypeOf()` now reads stage 3's `image` record (documents.md). Not run yet: `content-media-blocks` | `content-media-blocks` extended · host: — | A page with a tile: srcset in the source, `.webp` delivered, static copy written |
+| **5** | Per image: `adjustImage`, preview from the master, throttle, stale-edit check; Drive UI: switch, adjustment window, preview slider, upload-row warnings (Q1, Q2), recompute progress after a move or profile change (Q3). **Built 2026-12-28 (branch `stage5`), not merged:** also the slug on a move (§15 Q8 addendum), gaps 5a (a legacy rebuild drops the `image` record — deviates from §7) and 5b (no original in the srcset of a stale image-type document), a transparent picture into a JPG type waits for «Bild anpassen» in the rebuild. The upload-row warnings before sending came with the upload component (UPLOAD-IMAGE-001); the warning after saving (`data.warning`) is still not shown. Details, limits and owed tests: documents.md DMS-IMAGE-OUT-001 stage 5 | new `tests/dms-image-adjust.php` (gates, CSRF, validation incl. crop outside / wrong aspect / foreign values, stale edit, preview files gone, throttle), `js-min-markers` · host: — | Switch on/off, crop, any format, 100/200 %, two browsers on one image, GD hint on the dev machine |
 | **6** | `documents.md`: rules on quality and sharpening rewritten, known issues, pending (redirect); CHANGELOG; help texts. Reference project switches — owner's steps in this order: templates to `mediaSrcset()` → `format` into the profiles → rebuild trial run → `--apply` | group `dms` once, side by side · host: — | Reference project live: tiles, gallery, a newsletter image address |
 
 After stage 4 a project can already switch a folder to an image type and upload in bulk; stage 5
@@ -604,6 +635,12 @@ All eight questions of the review are answered; the plan above follows them.
    document's slug is unique regardless of its extension (`foto.png` beside `foto.jpg` becomes
    `foto-2`); existing addresses do not change, the rebuild names existing collisions before it
    switches.
+   **Owner addendum 2026-12-28:** a MOVE follows the same rule. A document moved into an
+   image-type folder where another one already has its slug (any extension) gets the next free
+   one automatically (`foto` → `foto-2`) — a single move, several documents and a folder move
+   alike; no refusal, no mere report: its address changes with the move anyway. Static copies and
+   the path index follow as for any move. The rebuild's `collision` row stays for collisions that
+   already existed (a folder that became an image type by a profile change). Built in stage 5.
 
 ## 16. What the ADR must decide
 

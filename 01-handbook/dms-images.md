@@ -1,7 +1,7 @@
 # DMS Images in a Project
 
 **Status:** `[CURRENT]`
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-27
 
 Consumer guide for client projects: how to define **image sizes** for DMS uploads and how to
 **display** DMS-managed images in frontend templates. Framework internals live in
@@ -11,7 +11,7 @@ The workflow in one line:
 
 ```text
 define profiles (config, once)  →  assign a profile to a folder (Drive, click)
-  →  upload images (Drive)      →  render them (mediaUrl / mediaImage in templates)
+  →  upload images (Drive)      →  render them (mediaUrl / mediaImage / mediaSrcset in templates)
 ```
 
 ---
@@ -72,7 +72,7 @@ Rules:
 
 - Profile name **`default`** is reserved as the per-partition fallback.
 - Profile name **`admin`** is forbidden — it is the framework-fixed tool profile.
-- `preserveOriginal` and `sharpen` are profile switches, not variant names.
+- `preserveOriginal`, `sharpen`, `format` and `quality` are profile keys, not variant names.
 - Variant names: `[a-z0-9_-]`. Avoid `s` and `m` (used by the framework tool sizes).
 - Generation is **downscale-only** (never upscales) and keeps the source format. JPEG variants are
   written progressive.
@@ -110,6 +110,61 @@ weight: about 40 % of a variant's bytes. A profile switches it off for all its v
 - A switch of the PROFILE, `true` or `false` (default `true`). On a single variant it is an error.
 - Worth trying for large photos; keep it on for small images, text and line art.
 - Like the quality it applies to new uploads; stored images follow with the command below.
+
+### Image types (`format`)
+
+> **Status 2026-12-27: config only.** The keys below are read and checked, but the upload does not
+> compute image types yet — until the image tool is built (build plan
+> `docs/03-development/image-tool-bauplan.md`, stage 3) such a profile is computed like a profile
+> without `format`. Do not set `format` in a live project before then.
+
+A profile that names an output `format` is an **image type**: its sizes are written in that format
+(JPG, WebP or PNG), cropped to the type's aspect and sharpened in one of four steps. Everything
+above about quality and sharpening applies to profiles WITHOUT `format` only; they stay exactly as
+they are.
+
+Quality and sharpening come from three levels — the lower wins:
+
+| Level | Where | Example |
+|---|---|---|
+| 1 installation | `imageTypeDefaults` in the project's `dmsConfig.inc.php` | `'imageTypeDefaults' => ['quality' => ['jpg' => 60, 'webp' => 75], 'sharpen' => 'medium'],` |
+| 2 image type | `quality` per format and `sharpen` on the profile | `'quality' => ['jpg' => 80], 'sharpen' => 'strong',` |
+| 3 one image | chosen by a person with «Bilder einzeln anpassen» in the Drive, stored on the document | — |
+
+```php
+'front' => [
+    'tile' => [                               // an image type: 'format' makes it one
+        'format'  => 'webp',                  // jpg | webp | png
+        'quality' => ['jpg' => 80],           // optional, per lossy format; omitted = level 1
+        'sharpen' => 'strong',                // optional: none | light | medium | strong; omitted = level 1
+        't550'    => ['w' => 550,  'h' => 800],
+        't1100'   => ['w' => 1100, 'h' => 1600],
+    ],
+    'gallery' => [                            // width only = free aspect
+        'format' => 'webp',
+        'g1300'  => ['w' => 1300],
+        'g3300'  => ['w' => 3300],
+    ],
+],
+```
+
+- Without `imageTypeDefaults` in the project's `dmsConfig.inc.php` the base is JPG 60, WebP 75,
+  sharpening `medium`. If the key is there, it names both `jpg` and `webp` and the step.
+- `quality` on a type may name a format that is not its `format` (`['jpg' => 80]` on a WebP type):
+  it applies when a person switches one image to that format. PNG is lossless and takes none.
+- All sizes with `h` must share one aspect (within 1 %) — that is the type's aspect; sizes
+  without `h` follow it. They are cropped to it, so `fit` may be left out or `cover`.
+- Checked strictly when the config is read; each of these stops with an error naming the key:
+  a format other than `jpg` / `webp` / `png`, a quality that is no integer from 1 to 100, a
+  quality for `png`, `sharpen` as `true` / `false` or an unknown step, two aspects, `fit` `contain`
+  with `h`, `q` or `format` on a size (the type sets them once), `preserveOriginal`.
+- There is no automatic quality by image size. Pick it per type:
+
+> **Guidance (lab measurements):** small image types (long edge up to about 1600 px) should set
+> `'quality' => ['jpg' => 80]` — at the base 60 a 1100 × 1600 tile showed fringes around small
+> text. WebP 75 sufficed at every measured size. JPG without mozjpeg (as on the usual hosting) is
+> 13–47 % heavier than a commercial optimiser at the same level, WebP is on par — so `webp` is the
+> usual `format`.
 
 ### Assigning a profile to a folder
 
@@ -164,8 +219,9 @@ the cache (any DMS write does it, or the backend cache tool).
 ### Prerequisite: the document must be public
 
 Only documents whose **effective delivery mode is `public`** are served under `/media` (set the
-mode on the folder once — e.g. `front` → `public` — and it inherits). The helpers below build
-URLs blindly: a non-public document yields a URL that 404s.
+mode on the folder once — e.g. `front` → `public` — and it inherits). `mediaUrl()` and
+`mediaImage()` build URLs blindly: a non-public document yields a URL that 404s. `mediaSrcset()`
+checks it and returns `null` instead.
 
 ### `mediaUrl()` — just the URL
 
@@ -210,7 +266,38 @@ maintained in the Drive (edit modal → "Bildtexte", per language):
   `w`/`h`); for the original (`$variant === null`) they are the original dimensions. So the
   `<img width height>` always matches the delivered image (correct aspect ratio, no CLS).
 
-### Responsive slider example (srcset)
+### `mediaSrcset()` — a responsive `<img>` (srcset)
+
+The template twin of the `media-image` content block: the same srcset candidates, the localized
+texts, the size of `src`. Use it for content images in project templates.
+
+```php
+<?php if ($img = mediaSrcset('front/kacheln/see.jpg')): ?>
+<figure>
+    <img src="<?= e($img['src']) ?>"
+         <?php if ($img['srcset'] !== ''): ?>srcset="<?= e($img['srcset']) ?>" sizes="(max-width: 600px) 100vw, 33vw"<?php endif; ?>
+         <?php if ($img['width']): ?>width="<?= e((string) $img['width']) ?>" height="<?= e((string) $img['height']) ?>"<?php endif; ?>
+         alt="<?= e($img['alt']) ?>" loading="lazy" decoding="async">
+    <?php if ($img['caption'] !== ''): ?>
+    <figcaption><?= e($img['caption']) ?></figcaption>
+    <?php endif; ?>
+</figure>
+<?php endif; ?>
+```
+
+- Signature: `mediaSrcset(string $path): ?array` — `$path` as for `mediaUrl()` (names the original).
+- Returns `{src, srcset, width, height, alt, caption}`. `srcset` is the `<url> <w>w` list, `src`
+  the largest candidate, `width`/`height` its own. `sizes` is yours — the template knows its layout.
+- **Image type** (the folder's profile names a `format`): the srcset is the type's sizes, cropped
+  to the slot, in the type's output format (`.webp`); the Drive previews are left out.
+- **Profile without `format`**: the variants with the original's proportions, as the content block
+  — so a template can move to `mediaSrcset()` before its folder becomes an image type.
+- Returns **`null`** when the path names no image that `/media` hands out (not uploaded, wrong slug,
+  not public, inactive, deleted), and for an image-type document whose sizes are missing
+  («Fassungen fehlen») — never the original instead. An SVG: `src` = the original, `srcset` = `''`.
+- Values are raw: **`e()`-escape every one.** One format per image: no `<picture>`.
+
+### Responsive slider example (srcset by hand)
 
 ```php
 <?php $img = mediaImage('front/slider/home/main/hero.jpg'); ?>
@@ -234,7 +321,9 @@ slug paths to the template AS IS (no re-sort by name); the template stays on `me
 
 - Do not assemble `/media/...` URLs by hand (no `?v=` token → stale browser caches after a
   file replace).
-- Do not read `alt` maps or resolve languages in the template — `mediaImage()` does it.
+- Do not read `alt` maps or resolve languages in the template — `mediaImage()` / `mediaSrcset()` do it.
+- Do not build a srcset of an image type by hand from `mediaUrl()` variant names — `mediaSrcset()`
+  knows which sizes belong to the type and returns `null` when one is missing.
 - Do not call `DocumentService::resolve()`/`publicUrl()` directly in a template.
 - Do not point `<img>` at the original of a huge photo — use a variant.
 

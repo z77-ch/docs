@@ -1,7 +1,7 @@
 # Bauplan — a popup above a window above a popup (the popup stack)
 
 **Status:** `[PLAN]` — 2026-12-30. **Decided by the owner 2026-12-30 (§8, Q1–Q9). Stage 0 written, stage 1
-(the kernel) and stage 2 (the DMS scripts) built 2026-12-30, stages 3–5 open.** The defect was found by reading the code; it is
+(the kernel), stage 2 (the DMS scripts), stage 3 (the bare page), stage 4 (the upload's display) and stage 5 (the picture that is already there) built 2026-12-30.** The defect was found by reading the code; it is
 reproduced in a browser since stage 1 (section 17 of `tests/core-js-windows-browser.mjs`: 26 checks red
 against the code before, green after; the owner: that is enough, no hand reproduction first, Q8). Recorded in
 [`fetch.md`](../topics/fetch.md#known-issues) → POPUP-STACK-001 and UPLOAD-RUN-001, with pointers in
@@ -321,8 +321,7 @@ the browser harness before the build (all 26 in section 17), all five harnesses 
 - **Esc** leaves an open popover its own Esc, also in a further dialog.
 
 **Seams for the later stages:** `popup.root()` (stage 2: the dialog a script waits for); `_covered()` and
-`_pattern()` in `core.js` (stage 3: a root that is no dialog, the pattern dialog). Until stage 3 the bare page
-behaves as before.
+`_pattern()` in `core.js` (stage 3: a root that is no dialog, the pattern dialog).
 
 **What stage 1 alone leaves open — do not deploy it without stage 2:** `_Z77.dms.collect` still waits for the
 close of the FIRST `[data-z77-popup]`. From inside a form that is the content form, which now stays open. So after one
@@ -406,7 +405,26 @@ goes to the popup in front, i.e. to another Drive form opened meanwhile. That is
 - **Not covered without a browser:** the whole flow picker → upload → «Bild anpassen» → choice. Hand
   check §7, rows 1–8.
 
-### Stage 3 — the bare page (the website's page editor)
+### Stage 3 — the bare page (the website's page editor) — built 2026-12-30
+
+**Built** as planned below: `partials/popupDialog` rendered by both skeletons (the shell's output is unchanged), in the bare page as
+the closed `[data-z77-popup-pattern]`; `_covered()` and `_pattern()` in `core.js` know the root that is no dialog; `slot.js` closes the
+editor only when nothing stands above the form. No second mechanism. Section 19 of `tests/core-js-windows-browser.mjs` drives the real
+`content-edit.js`, bare skeleton, `slot.js` and DMS scripts in the iframe with trusted input (the slot form and the answers are
+stand-ins): 19 of its checks red against the code before, green after.
+
+**Deviations from the plan:**
+
+- **`slot.js` listens on `window`.** On `document` its listener is registered before core.js's and would run first, so
+  `defaultPrevented` would never be set. It also leaves the editor open while a popover is open.
+- **`dms.css` on the page editor (`ContentController::slotAction`), not in the plan.** «Bild anpassen» and «Video zuordnen» have their look only
+  there; without it the comparison and the crop frame do not show. The backend's content form has the same gap, NOT fixed here:
+  `content.md` CE-ADJUST-CSS-001. It affects §7 rows 1–7.
+- **The focus after the further dialog closes** goes to the window in front here too; the check had to know the bare page.
+
+**Found, not built** (`content.md` CE-SLOT-ESC-001): the editor's own × lies exactly over the picker's ×, and an Esc pressed with
+the focus outside the frame closes the whole editor. Both are in the website's script `content-edit.js`.
+
 
 **Fixed as its own stage, built now** (owner 2026-12-30, Q3: the iframe page editor is corrected
 now, not later) — after stages 1 and 2.
@@ -426,7 +444,32 @@ now, not later) — after stages 1 and 2.
 - **Not covered without a browser inside a real site:** the iframe (the parent's own Esc and ×, the
   dialog's size inside the frame). Hand check §7, rows 9–10.
 
-### Stage 4 — three display fixes of the upload component (separate)
+### Stage 4 — three display fixes of the upload component (separate) — built 2026-12-30
+
+**Built** in `upload.js`: `_settled()` is the one notion for bar, count and pending; `this.run` holds the rows added since the last
+announcement, and bar, count, flash, closing line and the command filter go by it. The closing line is `[data-upload-closing]` in the
+summary of `partials/upload`.
+
+**What the line says:** nothing stored → «Nichts Neues hochgeladen: » and the parts; something stored → the parts alone. Parts, only those
+that occur: «1 hochgeladen», «1 schon vorhanden», «1 nicht überschrieben», «1 abgebrochen», «1 nicht gespeichert». It stands only when a file was
+already there, not overwritten or cancelled; after a plain success the flash and the rows say it, after a refusal its lasting flash and its row.
+
+**Deviations from the plan:**
+
+- «Nein» to «Überschreiben?» is «nicht überschrieben», not «schon vorhanden»: another file has the name.
+- Where the line is not on the screen (the `cell` window closed during the run) an info flash carries its text.
+- A run of refused files alone left the zone dimmed (`is-busy` was set after its end) — corrected with it.
+- One file at a time: choosing the next one relabelled an earlier duplicate «abgebrochen» — `cancel()` now leaves every ended row alone.
+- (c) in the Drive: a clean run after a refused one now closes the dialog (`close-modal` runs), the old refused row goes with it.
+- An own harness, `tests/upload-run-browser.mjs` (group `js`), instead of checks in `core-js-windows-browser`: 21 checks, 15 red before.
+  Not covered: the real picker and Drive (the commands are probes) — hand check §7, rows 11–13.
+- The help of picker and Drive does not describe the bar: no change.
+
+**The seam for stage 5:** `settle()`, the `duplicate` branch: `this.keepCommands(answer.commands)` BEFORE its `finish()` (as in the success
+branch: the last file's `finish()` reaches `done()`). `done()` needs no change: a duplicate is no refusal, so its commands run. The line stays true.
+
+**The plan as written** (line numbers of the code before):
+
 
 All three verified in `upload.js`:
 
@@ -461,7 +504,37 @@ All three verified in `upload.js`:
   server can answer a POST, three checks go into `core-js-windows-browser`; else these stay with the
   hand check §7, rows 11–13.
 
-### Stage 5 — the picker chooses a picture that is already there (owner 2026-12-30, Q6)
+### Stage 5 — the picker chooses a picture that is already there (owner 2026-12-30, Q6) — built 2026-12-30
+
+**Built** as planned below, points 1 to 6: `DuplicateUploadException::$documentId`; `storeUpload()` takes the closure `$duplicate`;
+`MediaSlotTrait::pickExisting()` answers with the commands of a fresh upload, `pickExistingRefusal()` judges first; `upload.js` keeps a duplicate's commands.
+
+**Deviations from the plan:**
+
+- **Switch on, but no `manage` on the existing picture** (a colleague's): nothing is chosen and the row says why, «Das vorhandene Bild darfst du
+  nicht anpassen. Ein Klick darauf wählt es, wie es ist.» Point 4 had it chosen without «Bild anpassen»: the picker would close and the person
+  would not learn why the crop could not be set. With the switch off it is chosen. A picture that cannot be adjusted by anyone is chosen at
+  once, as a fresh one is.
+- **A failed check says why** under the row (`data.reason`, text), not only `duplicate {name}`: «Das vorhandene Bild ist hier nicht wählbar: …» with the reason of
+  its tile. No id, no command, the picker stays.
+- **The sentence about other places stands in the dialog**, not only in the help (point 7): «Dieses Bild war schon im Ordner. Was du hier änderst, gilt
+  überall, wo es verwendet wird.» It is a consequence read before the click (`backend-screen.md` §5, warnings), and the help would have to be
+  opened to see it. Only at a picture that was there: `dms-adjust {known: true}` → `&known=<ids>` in the dialog's address, carried through the queue; it is
+  presentation, no gate reads it.
+- **The read check cannot fail today:** rights add up (`AclService`), so `write` on the folder includes `read` on everything in it; an ACL of the
+  document cannot take it away, as point 3 assumed. The check stays; it is tested on the method, not over HTTP.
+
+**Several files in one run:** every duplicate that may be used counts like a fresh upload: one element → chosen, several → nothing. A duplicate that is
+refused does not count, so one fresh picture beside it is chosen, as before.
+
+**Unchanged:** a film (its own window; at the picture upload the plain answer), a picker without a slot, the Drive's upload and its
+`chunk-finish`, «Aus dem Drive».
+
+**Tests:** `dms-media-picker` (J, K, L; 11 checks red before), `upload-run-browser` D (the real scripts and templates against stand-in answers; 8 red before),
+`dms-chunked-upload` (H), `upload-component`. **Not seen on a real installation:** hand check §7, rows 14–15.
+
+**The plan as written:**
+
 
 **The decision.** A picture uploaded in the picker that is already in the folder (a duplicate) is
 chosen into the field; with «Bilder einzeln anpassen» switched on, «Bild anpassen» opens for it

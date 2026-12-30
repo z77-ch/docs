@@ -6,6 +6,15 @@ decisions of 2026-12-27 recorded in [`documents.md`](../topics/documents.md#pend
 answered by the owner the same day (all eight; Q1 with an upload-time warning, Q3 changed to an
 immediate recompute). **Stage 1 built 2026-12-27** (package `z77/imaging`, branch `imaging-pkg`; see
 the §13 row for what is owed).
+> **Refined (owner 2026-12-29):** the rule «one image slot = one folder, the folder names the type»
+> (owner decision 4) STANDS. Refined by [`folder-key-bauplan.md`](folder-key-bauplan.md): the
+> assignment is written in the config by folder path with placeholders instead of in the folder
+> dialog, and a folder may allow several types (upright or landscape, image or video). Its §6.1
+> lists unit by unit what stays and what changes. Affected here: §6 «Assigning» and §10 wherever
+> ONE type per folder is assumed; §7 / §8 the mark and the recompute after a folder's profile
+> change. (A note of the same day that called decision 4 overturned — «the field names the type» —
+> rested on a misreading of the owner and is withdrawn.)
+
 **Sources (lab project «bildwerkzeug», a separate project outside this repository — its place on
 the maintainer's machine is noted in `docs/_local/design-lab.md`; read only):**
 `HANDOFF.md` (goal, flow), `docs/02-decisions/rechenkern-als-library.md` (the lab's draft ADR),

@@ -1,18 +1,31 @@
-# DMS Images in a Project
+# DMS Images and Videos in a Project
 
 **Status:** `[CURRENT]`
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-29
 
-Consumer guide for client projects: how to define **image sizes** for DMS uploads and how to
-**display** DMS-managed images in frontend templates. Framework internals live in
-`docs/topics/documents.md`; this page is what a project needs day-to-day.
+Consumer guide for client projects: how to define **image sizes and video sizes** for DMS uploads,
+which folder takes what, how a form chooses an element, and how to **display** DMS-managed images and
+videos in frontend templates. Framework internals live in `docs/topics/documents.md`; this page is
+what a project needs day-to-day.
 
-The workflow in one line:
+The workflow:
 
 ```text
-define profiles (config, once)  →  assign a profile to a folder (Drive, click)
-  →  upload images (Drive)      →  render them (mediaUrl / mediaImage / mediaSrcset in templates)
+1  define the types        imageProfilesConfig, videoTypesConfig        once, developer
+2  say where they apply    folderTypesConfig (folder path → types)      once, developer
+3  upload or choose        in the Drive, or in the form's media field   editor
+4  render                  mediaSrcset() / mediaVideo() in templates    developer
 ```
+
+| File, all in `<project>/override/z77/module/dms/src/App/Config/` | Says |
+|---|---|
+| `imageProfilesConfig.inc.php` | what an image type **is**: sizes, format, quality, sharpening |
+| `videoTypesConfig.inc.php` | what a video type **is**: one finished MP4 per size, `media`, `fit` |
+| `folderTypesConfig.inc.php` | **where** which types are allowed, by folder path |
+
+The framework ships none of the three. Without `folderTypesConfig` every folder takes every file, as
+always. A project from before image types can keep its profiles without `format`; they are assigned
+in the Drive (below) and behave as they always did.
 
 ---
 
@@ -72,7 +85,7 @@ Rules:
 
 - Profile name **`default`** is reserved as the per-partition fallback.
 - Profile name **`admin`** is forbidden — it is the framework-fixed tool profile.
-- `preserveOriginal`, `sharpen`, `format` and `quality` are profile keys, not variant names.
+- `preserveOriginal`, `sharpen`, `format`, `quality` and `label` are profile keys, not variant names.
 - Variant names: `[a-z0-9_-]`. Avoid `s` and `m` (used by the framework tool sizes).
 - Generation is **downscale-only** (never upscales) and keeps the source format. JPEG variants are
   written progressive.
@@ -112,11 +125,6 @@ weight: about 40 % of a variant's bytes. A profile switches it off for all its v
 - Like the quality it applies to new uploads; stored images follow with the command below.
 
 ### Image types (`format`)
-
-> **Status 2026-12-27: config only.** The keys below are read and checked, but the upload does not
-> compute image types yet — until the image tool is built (build plan
-> `docs/03-development/image-tool-bauplan.md`, stage 3) such a profile is computed like a profile
-> without `format`. Do not set `format` in a live project before then.
 
 A profile that names an output `format` is an **image type**: its sizes are written in that format
 (JPG, WebP or PNG), cropped to the type's aspect and sharpened in one of four steps. Everything
@@ -166,7 +174,185 @@ Quality and sharpening come from three levels — the lower wins:
 > 13–47 % heavier than a commercial optimiser at the same level, WebP is on par — so `webp` is the
 > usual `format`.
 
-### Assigning a profile to a folder
+### Video types (`videoTypesConfig`)
+
+A **display video** is part of the page (a slider, a tile): one finished MP4 per configured size, with
+a poster each. The server converts nothing, it checks. The file has the same two levels:
+
+```php
+<?php
+namespace Z77\Module\Dms\App;
+
+return [
+    'front' => [                              // partition, as in imageProfilesConfig
+        'kachel-video' => [
+            'label'   => 'Kachel Video',      // optional: the name on the screen
+            'fit'     => 'cover',             // optional: cover | contain
+            'mobile'  => ['w' => 550,  'h' => 800,  'media' => '(max-width: 768px)'],
+            'desktop' => ['w' => 1100, 'h' => 1600],   // the base: exactly one size without 'media'
+        ],
+    ],
+];
+```
+
+| Key | Where | Meaning |
+|---|---|---|
+| `w`, `h` | size | the slot on the page, both required |
+| `media` | size | the CSS media condition this size is for, in lower case, e.g. `(max-width: 768px)`, `(min-resolution: 1.5dppx)`; exactly ONE size has none and serves every other screen |
+| `fit` | type | how the page fills the slot (`object-fit`), and with it what a file must bring: |
+| | not set | the size's aspect within 1 % and at least its dimensions |
+| | `cover` | any aspect, width AND height at least the size's |
+| | `contain` | any aspect, at least one side reaches the size's |
+| `label` | type | the name on the screen |
+
+- MP4 with **H.264** only. HEVC (many phones) is refused with the hint to export as H.264. Larger than
+  the size is welcome (dense screens), there is no upper limit.
+- Not every size needs a file; the website then plays another one (see `mediaVideo()`).
+- A size name becomes part of the address: lower-case letters, digits, hyphens, a letter first; not
+  `s`, `m`, `l`, `xl`, `orig…`, `poster…`.
+- A type name must not also be an image profile of the same partition.
+
+### Which folder takes which types (`folderTypesConfig`)
+
+Types are assigned in the config only, by the folder's path:
+
+```php
+<?php
+namespace Z77\Module\Dms\App;
+
+return [
+    'front' => [                              // partition => folder path below it => allowed types
+        'projekte/*/kachel' => ['kachel-hoch', 'kachel-quer', 'kachel-video'],
+        'projekte/*/bilder' => ['projektbild', 'projektvideo'],
+        'inhalte/*'         => ['inhaltsbild'],
+        'inhalte/shop'      => ['shopbild', 'shopvideo'],
+    ],
+];
+```
+
+Each project has a folder below `projekte`. Its tile is ONE element, a picture (upright or landscape)
+or a video, in `projekte/<project>/kachel`; its further pictures and videos lie in
+`projekte/<project>/bilder`. The types behind the first line:
+
+```php
+// imageProfilesConfig.inc.php
+'front' => [
+    'kachel-hoch' => ['label' => 'Kachel hochformat', 'format' => 'webp',
+        't550'  => ['w' => 550,  'h' => 800],  't1100' => ['w' => 1100, 'h' => 1600]],
+    'kachel-quer' => ['label' => 'Kachel querformat', 'format' => 'webp',
+        't800'  => ['w' => 800,  'h' => 550],  't1600' => ['w' => 1600, 'h' => 1100]],
+],
+// videoTypesConfig.inc.php: 'kachel-video' as above
+```
+
+What the folders get:
+
+| Folder | Entry that decides | Takes |
+|---|---|---|
+| `projekte/haus-am-see/kachel` | `projekte/*/kachel` | kachel-hoch, kachel-quer, kachel-video |
+| `projekte/haus-am-see/bilder/aussen` | inherits from `…/bilder` | projektbild, projektvideo |
+| `projekte/haus-am-see`, `projekte` | none | every file, as always |
+| `inhalte/news` | `inhalte/*` | inhaltsbild |
+| `inhalte/shop`, `inhalte/shop/taschen` | `inhalte/shop` (beats `inhalte/*`) | shopbild, shopvideo |
+
+**Path rules**
+
+- The path is the folders' **slugs** below the partition, joined by `/`: the same spelling as in
+  `mediaSrcset('front/projekte/…')`. `*` stands for exactly one folder; no `**`, no `haus-*`.
+- A written-out name beats `*`, compared from the left. Subfolders inherit; an entry of their own
+  replaces the list, it does not add to it.
+- Only image types (profiles WITH `format`) and video types of the same partition may be listed, not
+  `default`, `admin` or a profile without `format`. Every mistake stops with an error naming the path.
+
+**What a list does**
+
+- **What is not in it is refused**, on every way in, also a PDF, an SVG, a GIF, a plain video, and
+  also for an importer. The sentence names what the folder takes. Plain files go into a folder without a list.
+- **The server picks the type**: a picture by its shape (upright, landscape, square, then the nearest
+  aspect), a film by its orientation and the sizes it passes. A person can change the image type in
+  «Bild anpassen» and, where several fit equally well, the video type in «Video zuordnen».
+- A name is unique in the folder whatever the extension: `see.jpg` and `see.mp4` cannot both be `see`.
+- **The path is the key.** A folder that holds files is not renamed or moved when it would get another
+  list by that: `projekte/haus-am-see` can be renamed, its `kachel` cannot. An empty folder is free.
+- Changing the list later is allowed. Entries whose type is gone carry «Typ passt nicht zum Ordner»;
+  pictures follow with the command below, a video stays as it is until someone replaces it.
+
+### A form field for an element with its own folder (`slot`)
+
+The controller knows the element's folder and hands its id to the media field. The person chooses no
+folder and no type.
+
+```php
+// controller: 'front' is a constant of the project, the names come from the record
+$drive = DocumentService::create()->forModule('front');
+$slot  = (int) $drive->folder('Projekte', $project->getName(), 'Kachel')->getId();
+```
+
+`folder()` finds the subfolders by NAME and creates what is missing. Two things to know:
+
+- `forModule('front')` finds the partition by its **key**. For a partition created by hand, a super user
+  first enters the key in the Drive's folder dialog; otherwise a second partition is created.
+- A project renamed later would get a second folder. Rename the folder with it, or keep the folder's id on the record.
+
+```php
+<?= $this->partial('partials/mediaField', [
+    'name'  => 'tile_id',
+    'value' => $project->getTileId(),    // the stored document id, or null
+    'label' => 'Kachel',
+    'slot'  => $slot,                    // resolved by the controller, never read from the request
+    'error' => $errors['tile_id'] ?? null,
+], 'Z77\\Module\\Dms') ?>
+```
+
+The page loads the script `documents/media-field` from `Z77\Module\Dms`.
+
+**The save MUST judge a changed id again.** The browser sends only a number; the picker is the
+convenience, this is the gate:
+
+```php
+use Z77\Module\Dms\Ui\MediaField;
+
+if ($tileId !== null && $tileId !== $project->getTileId()) {
+    $why = MediaField::refusal($tileId, ['slot' => $slot]);   // null = fits
+    if ($why !== null) {
+        $errors['tile_id'] = 'Kachel: ' . $why;
+    }
+}
+```
+
+It checks that the document exists and the person may read it, that it lies in this folder, has one
+of its types and is delivered publicly (`'public' => false` in field AND check for an internal form).
+
+The folder must deliver publicly (mode `public`, inherited) and have an entry in `folderTypesConfig`;
+without one the picker refuses to open and names the path. Without `slot` the field works as
+before: `root` and `accept` limit the choice.
+
+### What the picker offers
+
+| Tab | Shows | A choice |
+|---|---|---|
+| «In diesem Ordner» | the upload zone and what lies in the element's folder | one click puts it into the field; a single fresh upload is chosen at once |
+| «Aus dem Drive» | pictures from every folder the person may read, only those large enough for a type of this folder | «Übernehmen» stores a COPY in the element's folder and opens «Bild anpassen» for its own crop |
+
+- The original stays where and how it is; the copy brings its alt text and caption. The same picture
+  taken twice into one folder is one entry.
+- Videos come by upload only. Several MP4 files dropped together are ONE video; «Video zuordnen» opens.
+  If the field already holds a video of this folder, new files add to it or replace a size.
+- An editor changes the videos he uploaded; for others he needs «verwalten» on the document.
+
+### What the Drive shows
+
+- «Dateien hochladen» names the image and video types of the target folder; «Ordner bearbeiten» shows
+  them read-only with the config path. The Drive and the picker follow the same config: it makes no
+  difference where a file comes in.
+- **«Bild anpassen»**: crop, sharpening, quality, and with several image types the select «Bildtyp».
+- **«Video zuordnen» / «Video anpassen …»**: one file per size, checked; the missing sizes named; the
+  posters. The browser takes each poster from its file; «Poster ändern» shows every file whole, with one
+  slider for all of them. How the page shows the video is your CSS, the backend does not know it.
+- Marks at the row: «Ausschnitt automatisch», «Kleiner als Bildtyp», «Grösse Mobile fehlt», «Poster
+  fehlt», «Typ passt nicht zum Ordner».
+
+### Assigning a profile without `format` to a folder
 
 In the Drive (backend → Dokumente): edit the folder → field **"Bildprofil"** → pick the profile
 → save. The assignment **inherits to all subfolders** (like the delivery mode), so one
@@ -200,21 +386,62 @@ php vendor/z77/module-dms/bin/dms-rebuild-variants.php --id=42    one document o
 ```
 
 - Every live image is recomputed from its stored original by the rules as they stand now: the
-  folder's profile, the quality, progressive JPEG. Originals, addresses and access stay.
+  folder's types or profile, the quality, progressive JPEG. Originals, addresses and access stay.
 - It compares bytes: a second `--apply` reports every image as `unchanged` and writes nothing.
 - The public address of a variant keeps its path; its `?v=` token changes when — and only when —
   the variant's bytes changed, so a browser that cached the old file for a year fetches the new one.
-- Not recomputed: the poster variants of a video, and an image too large for the memory limit of
+- Not recomputed: videos and their posters, a picture in a folder that lists video types only, and an image too large for the memory limit of
   the PHP that runs the command (listed as `skipped`; its variants stay as they are).
 - Run it once after the framework update that introduced progressive JPEG, and after every change
-  of `imageVariantQuality`, of a profile's sizes, `q` or `sharpen`, or of a folder's profile.
+  of `imageVariantQuality`, of a profile's sizes, `q` or `sharpen`, of `folderTypesConfig`, or of a folder's profile.
+- Image types are decided by the stored record, not by bytes; `--reencode` recomputes them anyway.
+- The trial run also lists folders whose stored profile names a type the config does not give them,
+  with the line to write into `folderTypesConfig.inc.php`. Settle those before `--apply`: without the
+  line their pictures are recomputed without the type's sizes.
+
+### Migrating an existing project
+
+A folder with mixed content (pictures, PDF, videos of several uses) is not given a list as it is: the
+list would refuse the next PDF. Move one use at a time:
+
+1. **Define the types** and list them for NEW subfolders per element (`projekte/*/kachel`,
+   `projekte/*/bilder`). The mixed folder keeps no list and goes on as today.
+2. **Bring the pictures in**, one of two ways:
+   - by hand: open the element's form, «Aus dem Drive», «Übernehmen». The original stays, the copy is
+     cropped for its slot;
+   - by a one-off script of the project, for many: `ModuleDrive::saveGenerated()` with the stored
+     original's bytes into the new folder (centre crop, marked «Ausschnitt automatisch»), then the new id
+     on the record. Videos: `VideoTypeService::store()` with one finished MP4 per size and optional JPEG frames.
+3. **Switch the form** to `slot` and `MediaField::refusal()`. An id stored earlier outside the slot may stay:
+   it is judged only when it changes. **Switch the template** to `mediaSrcset()` / `mediaVideo()` when the
+   pictures are in: the path then names the new folder.
+4. **A folder that already holds only pictures of one use** can get its list directly. Then run the
+   rebuild as a **trial run first** and read its list; only then `--apply`. Do it on a copy of the
+   installation when the site is live: the addresses of the variants change with the format
+   (`.jpg` → `.webp`), and there is no redirect for the old ones.
+5. Clear away the old files when no record and no page names them.
+
+### Upgrade notes
+
+- **Types stand on the path, not on the folder.** The name of a profile with `format` stored in the Drive
+  as «Bildprofil» no longer has an effect; the rebuild's trial run and the health check `dms.imaging` list such
+  folders with the line to write. Profiles without `format` stay as they are.
+- **`label` is a reserved key** of a profile and a video type: a size of that name must be renamed.
+- **A project with its own role list for the Drive** (an overridden `backendConfig`) adds, all
+  `AuthRole::EDITOR`: `pickCopyAction`, `pickChunkBeginAction`, `pickChunkAppendAction`,
+  `pickChunkStatusAction`, `pickChunkStageAction`, `pickChunkAbortAction`, `pickVideoAction`,
+  `pickVideoFrameAction`, `pickVideoApplyAction`, `pickVideoDiscardAction` and the six `adjust*` actions
+  (`adjustAction`, `adjustApplyAction`, `adjustPreviewAction`, `adjustStageAction`, `adjustFileAction`,
+  `adjustDiscardAction`); and `AuthRole::ADMIN`: `chunkStageAction`, `videoAction`, `videoFrameAction`,
+  `videoApplyAction`, `videoDiscardAction`.
+- **Importers** that write into a listed folder get the same refusals as a person.
 
 **After editing the config:** in dev with `debug: true` it applies immediately; otherwise clear
 the cache (any DMS write does it, or the backend cache tool).
 
 ---
 
-## b) Displaying DMS images in the frontend
+## b) Displaying DMS images and videos in the frontend
 
 ### Prerequisite: the document must be public
 
@@ -288,7 +515,7 @@ texts, the size of `src`. Use it for content images in project templates.
 - Signature: `mediaSrcset(string $path): ?array` — `$path` as for `mediaUrl()` (names the original).
 - Returns `{src, srcset, width, height, alt, caption}`. `srcset` is the `<url> <w>w` list, `src`
   the largest candidate, `width`/`height` its own. `sizes` is yours — the template knows its layout.
-- **Image type** (the folder's profile names a `format`): the srcset is the type's sizes, cropped
+- **Image type** (a profile with `format`, recorded on the image): the srcset is the type's sizes, cropped
   to the slot, in the type's output format (`.webp`); the Drive previews are left out.
 - **Profile without `format`**: the variants with the original's proportions, as the content block
   — so a template can move to `mediaSrcset()` before its folder becomes an image type.
@@ -296,6 +523,23 @@ texts, the size of `src`. Use it for content images in project templates.
   not public, inactive, deleted), and for an image-type document whose sizes are missing
   («Fassungen fehlen») — never the original instead. An SVG: `src` = the original, `srcset` = `''`.
 - Values are raw: **`e()`-escape every one.** One format per image: no `<picture>`.
+
+### From a stored id to the path
+
+A form field stores the document's **id**; the helpers take the **path**. The controller builds it from
+the slugs, as the template must not:
+
+```php
+$tile = $project->getTileId() !== null ? DocumentService::create()->get($project->getTileId()) : null;
+$path = $tile !== null ? "front/projekte/{$projectSlug}/kachel/{$tile->getSlug()}.{$tile->getExt()}" : null;
+$isVideo = $tile !== null && $tile->isDisplayVideo();   // the tile may be either
+```
+
+```php
+<?php if ($path !== null && $isVideo): $v = mediaVideo($path); ?> … <?php elseif ($path !== null): $img = mediaSrcset($path); ?> … <?php endif; ?>
+```
+
+`$projectSlug` is the slug of the project's folder. Both helpers may answer `null`: guard it.
 
 ### Responsive slider example (srcset by hand)
 
@@ -317,6 +561,46 @@ documents via the DMS API in the controller — `DocumentService::create()->list
 returns them in the editor's order (`sortKey`, arranged by drag & drop in the Drive) — and hand the
 slug paths to the template AS IS (no re-sort by name); the template stays on `mediaUrl`/`mediaImage`.
 
+### `mediaVideo()` — a display video
+
+For a video in a folder that lists a **video type** (`videoTypesConfig.inc.php`, one finished MP4 per
+configured size, see «Video types»). A video in a folder without a list is a plain file: use `mediaUrl()`.
+
+```php
+<?php if ($v = mediaVideo('front/slider/see.mp4')): ?>
+<video width="<?= e((string) $v['width']) ?>" height="<?= e((string) $v['height']) ?>"
+       <?php if ($v['poster']): ?>poster="<?= e($v['poster']) ?>"<?php endif; ?>
+       <?php if ($v['fit']): ?>style="object-fit: <?= e($v['fit']) ?>"<?php endif; ?>
+       muted autoplay loop playsinline>
+    <?php foreach ($v['sources'] as $s): ?>
+    <source src="<?= e($s['src']) ?>" type="<?= e($s['type']) ?>"<?php if ($s['media']): ?> media="<?= e($s['media']) ?>"<?php endif; ?>>
+    <?php endforeach; ?>
+</video>
+<?php endif; ?>
+```
+
+- Signature: `mediaVideo(string $path): ?array` — `$path` as for `mediaUrl()` (names the original,
+  not a size).
+- Returns `{sources: [{src, type, media, width, height, poster}], poster, width, height, fit}`.
+- **`sources`** — one per configured size, `media` = its condition from the config. Print them in the
+  order given: the browser takes the FIRST that matches, and the size without a condition comes last.
+  Among the others the order of the config counts, so write the narrower screen first.
+- **`width` / `height`** — the configured size (the slot), not the file's; the top-level values are
+  those of the size without a condition. The box itself is your CSS: where the phone's slot has another
+  shape, give the `<video>` that shape in a media query (e.g. `width: 100%; aspect-ratio: 9 / 16`).
+- **`fit`** — `cover`, `contain` or `null`, for `object-fit`. It is the type's, with one exception: a
+  size without a file is handed a stored one, and when that one has another shape in a type without
+  `fit`, `fit` is `cover`: the slot stays filled, the sides are cut. A `contain` type stays `contain`,
+  the film is shown whole, with bars. So always print it, also for a type without `fit`.
+- **`poster`** — a `<video>` takes one address: the top-level one. Each source carries the poster of its
+  own file (or `null`); a template that needs the upright one on the phone lays a `<picture>` over
+  the video, built from `sources[].poster`.
+- `muted`, `autoplay`, `loop`, `controls` are the template's.
+- Returns **`null`** when the path names no display video that `/media` hands out (not uploaded, not
+  public, inactive, deleted, a plain video, an image).
+- The browser picks the source once, when the element loads: turning the phone does not swap the file.
+- Values are raw: **`e()`-escape every one.**
+
 ### Do NOT
 
 - Do not assemble `/media/...` URLs by hand (no `?v=` token → stale browser caches after a
@@ -332,5 +616,6 @@ slug paths to the template AS IS (no re-sort by name); the template stays on `me
 ## See also (framework internals)
 
 - `docs/topics/documents.md` — full DMS topic: rules, delivery model, ACL, profiles engine
+- `docs/03-development/folder-key-bauplan.md`, `docs/03-development/video-type-bauplan.md` — build plans of the folder types and video types
 - `docs/02-decisions/adr-020-…` (rev. 2026-07-13) — why profiles are partition-namespaced project config
 - `docs/03-development/dms-folder-image-profiles-bauplan.md` — build plan + as-built details

@@ -336,6 +336,7 @@ before: `root` and `accept` (`image`, `video` or empty) limit the choice.
 | «In diesem Ordner» | the upload zone and what lies in the element's folder | one click puts it into the field; a single fresh upload is chosen at once, and so is a picture that was already there |
 | «Aus dem Drive» | pictures from every folder the person may read, only those large enough for a type of this folder (all of them when it has no types) | «Übernehmen» stores a COPY in the element's folder and opens «Bild anpassen» for its own crop |
 
+- A field or a folder that takes videos only has no «Aus dem Drive»: the picker shows «In diesem Ordner» alone, without tabs.
 - The original stays where and how it is; the copy brings its alt text and caption. The same picture
   taken twice into one folder is one entry.
 - A picture uploaded again (same name, same bytes) is not stored twice: the one in the folder goes into the
@@ -344,9 +345,10 @@ before: `root` and `accept` (`image`, `video` or empty) limit the choice.
   it, or when the picture does not fit the field, nothing is chosen and the row says why.
 - Videos come by upload only. Several MP4 files dropped together are ONE video; «Video zuordnen» opens.
   If the field already holds a video of this folder, new files add to it.
-- Who may write in the element's folder may add a missing size to any video there and change its poster.
-  Replacing or removing a stored size takes «verwalten» on the document, which its uploader has: the old
-  file is deleted for good. In the Drive every change of a stored video takes «verwalten».
+- Who may write in the element's folder may change any video there that the field holds: add a missing size,
+  change the poster, replace or remove a stored size. A replaced or removed file is deleted for good; the
+  leading file can be replaced, not removed. Overwriting another video by giving a new one its name takes
+  «verwalten» on that video, which its uploader has. In the Drive every change of a stored video takes «verwalten».
 
 ### What the Drive shows
 

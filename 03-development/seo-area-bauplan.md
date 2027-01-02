@@ -122,7 +122,8 @@ A navigation entry gives one address per language when ALL of these hold:
 3. it wears the layout of a view area with `'public' => true` (`LayoutManager::layoutModuleOf()`, the
    rule of `metadata.md`), so the backend, the login and a module without a public layout are out;
 4. a guest may open it (`AuthService::requiredRole()` gives `guest`), and neither its action nor its
-   controller class carries `#[NoIndex]` (§3.3);
+   controller class carries `#[NoIndex]` (§3.3), nor its action `#[SlugRequired]` (it answers only with a
+   slug, the bare address is a 404; §3.3);
 5. the language is one its layout module offers (`ModuleManager::getModuleLanguages()`, `:267`), and
    valid in the i18n whitelist.
 
@@ -204,6 +205,10 @@ This also closes half of NAV-META-SLUG-001 («a convention-routed thank-you page
 `noindex`»). The starter's `IndexController::thanksAction()` gets the attribute in stage 1: it is a
 navigation entry in the slot `frontend-route` (`module-frontend/src/App/Config/frontendConfig.inc.php:109-111`)
 and would otherwise be listed.
+
+**An action that answers only with a slug** carries `#[SlugRequired]` (owner 2027-01-02, found by a project): the
+bare address of its entry is no page, so it is not known at all. Nothing is printed, the addresses a source
+names below it stay relevant. `accepts_slugs` cannot say it, a list page with detail pages has it too.
 
 Where the flag is NOT put, and why:
 
@@ -381,10 +386,12 @@ A window «Bestand importieren …» on the tab «Bestand» of the sitemap scree
 - **XML** is parsed with `LIBXML_NONET`, a document with a `DOCTYPE` is refused (no entities), only
   `<loc>` is read.
 - **Limits:** 2 MB, 20 000 addresses per import.
-- **Own addresses only.** A `<loc>` is taken when its host is the canonical host (with or without
-  `www.`, any scheme). The host is dropped, the path normalised and validated by `AddressPath`. A
-  foreign host is refused; so are a query string (an address is a path; `/index.php?id=5` cannot be kept
-  apart) and invalid characters. Each is counted with its reason.
+- **The addresses of ONE host**, whichever it is, with or without `www.`, any scheme (owner 2027-01-02;
+  before that only the canonical host, which refused the very case the import is for: the old website of a
+  relaunch has another name). The first step names the host and the count. The host is dropped, the path
+  normalised and validated by `AddressPath`. A file with several hosts is refused; single lines are for
+  credentials or a port, a query string (an address is a path; `/index.php?id=5` cannot be kept apart) and
+  invalid characters, each counted with its reason.
 - **Two steps:** the first POST answers the count («58 neu, 2 schon im Bestand, 3 abgelehnt») and the
   refused lines; «Importieren» then writes. Nothing is written by the first step.
 - Imported addresses are `origin: import`; the check runs right after the import.
@@ -764,7 +771,7 @@ of the job, the refusal of a foreign host, a `DOCTYPE`, a target that is not lis
 
 ## 13. Later — not in this plan
 
-- An import from a pasted list, or of addresses under an old domain that differs from the canonical host.
+- An import from a pasted list.
 - A sitemap index above 50 000 addresses; the stock in a document store or a table above 20 000.
 - An HTTP probe of `missing` addresses as a job (§6.1).
 - The host canonicalisation half of ROUTE-REDIRECT-001 (today in `.htaccess`).
@@ -785,7 +792,7 @@ with both consequences; no preview check on staging. B1 to B8 are fixed as they 
 
 | # | Rule | Who builds on it |
 |---|---|---|
-| B1 | **Relevant** = a switched-on navigation page of a public view area, that a guest may open, or an address a source names; `#[NoIndex]` on the action or the controller class keeps a page out (§3). A page behind a login is never relevant, decided by its role, not by a list | the sitemap, the stock, the check, the metadata list (`PublicPages`), every later SEO feature |
+| B1 | **Relevant** = a switched-on navigation page of a public view area, that a guest may open, or an address a source names; `#[NoIndex]` on the action or the controller class keeps a page out (§3); `#[SlugRequired]` on the action says that its bare address is no page, only what a source names below it. A page behind a login is never relevant, decided by its role, not by a list | the sitemap, the stock, the check, the metadata list (`PublicPages`), every later SEO feature |
 | B2 | **An address** = the path with its language prefix, without host, query and trailing slash; each language of a page is its own address (§2) | stock, import, decisions, the 404 path |
 | B3 | **The stock** takes an address at a publish on the live door or at an import and never gives one back (§5). Confirmed by the owner on a project case 2027-01-02 as «every built or imported address»; the restriction «built on the live door» follows from B7 and is owed to him in one sentence | the check; the promise «frozen» |
 | B4 | **«Exists»** = the current computation knows the address. The router and the web are not asked; a module that serves pages no source names gets false «Fehlt» rows (§6.1) | the check, every project's sources |
@@ -814,7 +821,7 @@ in the stock), and a later release beside the live one — B7. All six steps wer
 | Q1 | «SEO» as a group inside «Webseiten» or as its own area | **Gruppe** inside «Webseiten», with Metadaten, Sitemap, Check |
 | Q2 | Kept out in code only, or also a backend switch | **Code** only (`#[NoIndex]`), no backend switch |
 | Q3 | The check by itself, or by the button only | by itself **once a day** («Check 1mal täglich würde reichen») and by «Prüfen» |
-| Q4 | Import of a start stock | **ja**, from an uploaded `sitemap.xml`; the server fetches nothing, foreign hosts refused |
+| Q4 | Import of a start stock | **ja**, from an uploaded `sitemap.xml`; the server fetches nothing, one host per file, whichever it is (owner 2027-01-02) |
 | Q5 | How he learns of deviations | a **mail to the administrator when there is work**, besides the mark in the backend. Settled by the main session, owner's look owed: the recipient is the `seoCheck` entry of Service › E-Mail; only new undecided deviations are mailed |
 | Q6 | 410 as a choice | **nein**: a target or 404 |
 | Q7 | An external target | **nein**: own, currently listed addresses only |

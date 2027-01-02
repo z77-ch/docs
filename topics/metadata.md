@@ -18,6 +18,7 @@ SOURCE=/packages/kernel/core/src/Services/ModuleManager.php
 SOURCE=/packages/kernel/core/src/Services/LayoutManager.php
 SOURCE=/packages/kernel/core/src/Controller/AbstractBaseController.php
 SOURCE=/packages/kernel/shared/src/Attributes/NoIndex.php
+SOURCE=/packages/kernel/shared/src/Attributes/SlugRequired.php
 SOURCE=/packages/kernel/shared/src/Seo/PublicPages.php
 SOURCE=/packages/kernel/shared/src/Seo/CurrentAddresses.php
 SOURCE=/packages/kernel/shared/src/Seo/AddressPath.php
@@ -109,6 +110,7 @@ A `MetaData` record holds the SEO data (title, description, preview picture, the
 - When a project serves one `public/` under several hostnames (release doors next / current, a staging name) → keep every host but the canonical one out of the index with the opt-in block at the end of `packages/kernel/core/public/.htaccess` (SEO-HOST-NOINDEX-001): `X-Robots-Tag: noindex, nofollow` set for every host, UNSET for the canonical host (an allowlist; `Header set … env=!VAR` and `<If>` are ignored by LiteSpeed). MUST NOT solve it in PHP or with a robots meta tag: static files never reach PHP and the page cache keys on path, not host.
 - When scoping the metadata list / editor to a language → MUST use the shared editing-language mode (`BackendAbstractController::contentEditLanguage()`, session-sticky; `?language=` only switches via `setContentEditLanguage()`) exactly as `ContentController` does; a new record MUST inherit the mode language (force it on the add POST), MUST NOT expose a free language picker. The `?env=` filter MUST be preserved across language switches (re-append it in the toggle links).
 - When an action's page is nothing for a search engine (thank-you, cart, checkout) → MUST carry `#[NoIndex]`; MUST NOT be kept out by a menu place, a path list or a field. An override that redeclares the action repeats the attribute (PHP does not inherit it).
+- When an action answers only with a content slug (`/referenz/haus`, while the bare `/referenz` is a 404) and has a navigation entry → MUST carry `#[SlugRequired]`; otherwise the bare address is published and stays in the stock for good. MUST NOT use `#[NoIndex]` for it: that sets `noindex` on every page below. The pages below come from a `SitemapSource`.
 - When a module or a project has pages without a navigation entry → MUST register a `SitemapSource`; the kernel never crawls and never guesses. `lastModified` only from a stored change date.
 - When code compares, stores or prints an address of the site → MUST run it through `Seo\AddressPath::normalize()` first (one spelling per address); `display()` is for screens only.
 - When code publishes a sitemap → MUST call `Seo\SitemapPublisher::publish()`; MUST NOT write `var/state/seo/sitemap.json` or a file under `public/` itself. The file is the RELEASE's (`var/state`), never shared `data/`: another release door has other code and other pages.
@@ -125,7 +127,7 @@ SEO-AREA-001, rules B1, B2 and B8 of the plan. Built so far: the menu heading, t
 
 | Page | Listed | Known, not listed | Not known |
 |---|---|---|---|
-| a navigation entry (no ref, a 4-tuple) | switched on, in a public view area, open to a guest, without `#[NoIndex]` | switched off · behind a login · `#[NoIndex]` · no public view area | its controller class or action method no longer exists |
+| a navigation entry (no ref, a 4-tuple) | switched on, in a public view area, open to a guest, without `#[NoIndex]` | switched off · behind a login · `#[NoIndex]` · no public view area | its controller class or action method no longer exists · its action carries `#[SlugRequired]`: the bare address is a 404. An imported or earlier published one is «fehlt» in the check and can be given a target |
 | an entry of a `SitemapSource` | `listed: true` (default) | `listed: false` | everything no source names |
 
 The address is the page's canonical (alias, else the technical path), localised, without query. **Behind a login:** a page whose action needs more than the role `guest` is never relevant; the same lookup decides that AccessGuard sends a guest away, so there is no list of names. Such a page needs no `noindex` in the head: a crawler gets the redirect to the sign-in. An open page of such an area (the sign-in form) is out when its controller, or the base class of the area, carries `#[NoIndex]`. The backend's `/login` stands in no public view area.
@@ -174,7 +176,7 @@ The source is registered under the module whose pages it names. That module is a
 | added by «Importieren …» | on every door: a `sitemap.xml` of the site before, one file per import |
 | removed | never |
 
-**The import** (`Seo\StockImport`): the server fetches nothing and keeps no file. 2 MB, 20 000 addresses, read as a stream; a DOCTYPE, a sitemap index and a file broken off half way are refused as a whole. Single addresses are refused with a reason: another host than `canonicalBaseUrl` («fremde Adresse», `www.` and the scheme do not matter), a query («mit Abfrage»), anything `AddressPath` refuses («ungültige Zeichen»). «Prüfen» writes nothing; «Importieren» writes only the file that was checked (SHA-256).
+**The import** (`Seo\StockImport`): the server fetches nothing and keeps no file. 2 MB, 20 000 addresses, read as a stream; a DOCTYPE, a sitemap index, a file broken off half way and a file that names several hosts are refused as a whole. The one host may be any (`www.` and the scheme do not matter), `canonicalBaseUrl` is not asked: a relaunch brings the addresses of a website with another name. «Prüfen» names it, a person decides, only the paths are stored. Single addresses are refused with a reason: credentials or a port («mit Anmeldung oder Port»), a query («mit Abfrage»), anything `AddressPath` refuses («ungültige Zeichen»). «Prüfen» writes nothing; «Importieren» writes only the file that was checked (SHA-256).
 
 **The check** (`/backend/seo/address-check/list`, ADMIN; harness section D): `Seo\AddressCheck` looks every address of the stock up in the current set. No request is made, the router is not asked. The result is `var/state/seo/check.json` of the release: the finding per address, no history. The decisions are read beside it, so a decision shows at once.
 
@@ -224,10 +226,11 @@ Bold = «zu entscheiden»: what the tab opens on, what the tile, the step box an
 6. «Sitemap» is appended to the group «SEO» by the navigation seeds; press «Sitemap erstellen» once after the deploy. On the live site this also starts the stock.
 7. The menu entry «Check» is appended to the group «SEO» by the navigation seeds. The job «SEO: Sitemap und Check» is seeded switched on: it publishes the sitemap every night without anybody pressing a button.
 8. The mail needs a recipient: Service › E-Mail, «seoCheck». A project with its own `emailConfig` copies the entry `seoCheck` first; without it the job runs and mails nothing.
-9. An old site is replaced: import its `sitemap.xml` under «Bestand» before the switch, best on the staging door. Decide there too: a redirect acts on the live site as soon as live has no page at the address and its sitemap holds the target.
+9. An old site is replaced: import its `sitemap.xml` under «Bestand» before the switch, best on the staging door; the host in the file may differ from `canonicalBaseUrl`. Decide there too: a redirect acts on the live site as soon as live has no page at the address and its sitemap holds the target.
 10. Redirects of the project itself (its `.htaccess`, a controller) run earlier and keep working. To move them over: import the old addresses, decide them, delete the own code.
 11. A project's own entity that switches public pages carries `invalidatesCache: true`, see `## rules`.
 12. A project with its own `ExceptionHandler` gets no redirects until it takes the framework's `handle()`.
+13. An action with a navigation entry that answers only with a slug gets `#[SlugRequired]` (`Z77\Shared\Attributes\SlugRequired`), in `override/` too: `#[SlugRequired] protected function detailAction(): HtmlResponse`, reached as `/referenz/haus`, never as `/referenz`. To find them: every alias with `accepts_slugs` whose bare address answers 404. If the bare address was published before, press «Sitemap erstellen» again and decide the address under «Check» (a target or «404»), it does not leave the stock.
 
 ## see also
 
@@ -255,6 +258,7 @@ Bold = «zu entscheiden»: what the tab opens on, what the tile, the step box an
 
 - **SEO-AREA-001 — limits of the rule as built** (2027-01-02, harness `tests/seo-area.php`):
   - **Member pages can be listed** — resolved 2027-01-02: a page a guest may not open is out by rule (`AuthService::requiredRole()`, the rule AccessGuard applies), and module-member's base controller carries `#[NoIndex]` for its open forms (sign-in, registration), whose head always said so. A project's controller in the member area that does not extend `AbstractMemberController` marks itself.
+  - An action that needs a slug and carries no `#[SlugRequired]` is listed with its bare address; nothing notices. `accepts_slugs` alone does not tell, a list page with detail pages below it has it too.
   - An action that answers 404 in one language only (a content document in German alone) is listed in every language; its module registers a source with `languages`.
   - The check calls a page missing that answers although no source names it (a detail page without a `SitemapSource`). Nothing breaks: a living page always wins over a decision. The cure is a source.
   - A source of a module without a layout of its own is placed by that module's DEFAULT controller. A module whose default controller is not public registers its source under the website's module instead.

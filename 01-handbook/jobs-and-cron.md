@@ -65,6 +65,7 @@ A project's **own** job: see [`customize-business-module.md`](customize-business
 | `password-reset-cleanup` | backend | Removes expired and used reset entries (deletes) | none |
 | `stats-rollup` | backend | Folds raw web statistics into monthly aggregates, deletes raw after 7 days | `daily@04:40` |
 | `stats-report-mail` | backend | Mails last month's statistics report (recipients: form key `statsReport`) | none (suggest `monthly@1,06:00`) |
+| `seo-refresh` | backend | Publishes the sitemap, checks the old addresses, mails what newly needs a decision (recipients: form key `seoCheck`) | `daily@04:20` |
 | `geoip-update` | backend | Renews the GeoIP database (licence duty) | `weekly@mon,04:20` |
 | `mail-outbox` | mailing | Sends queued mails in throttled batches | none — queued on write |
 | `member-cleanup` | member | Deletes never-confirmed accounts older than `cleanupAfterDays` | none |

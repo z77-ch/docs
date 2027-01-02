@@ -520,7 +520,7 @@ owner's answer.
 
 | What | Where to click | What to expect |
 |---|---|---|
-| The window creates nothing | Webseiten › Metadaten › a page › «Bearbeiten», close; then the Drive | No partition «SEO», no folder appeared |
+| The window creates nothing | Webseiten › SEO › Metadaten › a page › «Bearbeiten», close; then the Drive | No partition «SEO», no folder appeared |
 | The field | The same window | Below «Beschreibung»: «Vorschaubild» with an empty frame, «Auswählen …», «Entfernen»; then «Bildbeschreibung» |
 | The fixed target | «Auswählen …» | The window «Vorschaubild auswählen»: no folder tree, the line «Vorschaubild 1200 × 630», the tabs «Hochladen» and «Aus dem Drive», the switch «Bilder einzeln anpassen». The Drive still shows no «SEO» |
 | Upload | Drop a JPEG or PNG, at least 1200 × 630 | Stored, the picker closes, the field shows the thumbnail. The Drive shows `SEO › vorschaubilder` with the picture |

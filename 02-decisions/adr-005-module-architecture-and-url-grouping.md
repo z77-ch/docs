@@ -391,3 +391,21 @@ revision accepted as a cost.
 | Frontend module | `IndexController` templates moved into `Main/` |
 | Cleanup | Two orphan frontend templates deleted (`testInArbeitAction`, `TesteDenControllerController/`) |
 | Docs | this ADR + `view-layer.md` + `templates.md` + `backend.md` |
+
+**Addendum 2027-01-02 (metadata.md SEO-AREA-001) — one redirect after the routing has failed.**
+
+> **Status: PROPOSED — owner approval pending.** Written with stage 5 of
+> [`seo-area-bauplan.md`](../03-development/seo-area-bauplan.md) (§7.2), which is built.
+
+This ADR says «strict, no redirect layer»: an address the router does not know is a 404. That stays the rule. One case is taken
+out: an address that was public once and that a person gave a target under Webseiten › SEO › Check.
+
+1. **After the routing, never before.** The redirect is looked up only when routing AND the action found no page (404, or the 400
+   of an unknown language prefix). A living page always wins; no decision can shadow one.
+2. **Decided by a person, per address.** No pattern, no wildcard, no automatic redirect. «404» is a decision too.
+3. **Own pages only.** The target is an address of the sitemap of the release that answers. No host comes from input.
+4. **GET and HEAD in page mode.** A POST, a fetch request and a stateless route (`/api`) keep their error answer.
+5. **301 with one day of freshness** (`Cache-Control: max-age=86400`), so a changed decision reaches a returning visitor.
+6. **An action builds no redirect of its own for a missing entry.** It throws `NotFoundException`, as before.
+
+**Why not a route.** A redirect table in front of the router would cost every request, and a stale row would hide a living page.

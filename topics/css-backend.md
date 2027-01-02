@@ -270,8 +270,10 @@ anchors right inside the viewport.
 | Area › entry | Action cell | Kind |
 |---|---|---|
 | Webseiten › Inhalte | «+ Inhalt» | create (built) |
-| Webseiten › Metadaten | — | n/a |
 | Webseiten › Übersetzungen | «+ Eintrag ▾» (menu: Texteintrag, Slug-Eintrag) | picker (built; split until 2026-12-22) |
+| Webseiten › SEO › Metadaten | — | n/a |
+| Webseiten › SEO › Check | «Prüfen», on both tabs (the toolbar carries the tabs, the filter «Zu entscheiden» / «Alle», when it was checked, «Vorschau-Stand»; `metadata.md`) | confirm (built) |
+| Webseiten › SEO › Sitemap | «Sitemap erstellen» (publishes at once; the toolbar carries the tabs, when it was published, «Vorschau-Stand» on a door that is not live, «sitemap.xml öffnen»; `metadata.md`) | confirm (built) |
 | Webseiten › Navigation | «+ Eintrag» | create (built) |
 | Webseiten › Navigation › Nav Alias | «+ Alias» | create (built) |
 | Finanzen › Journal | «Buchen» (`captureAct`, submits the capture form) | confirm (built) |
@@ -1336,6 +1338,7 @@ packages/module-backend/res/view/templates/
 
 ## pending
 
+- **SEO-AREA-001 — the boards of the area «SEO» are accepted (owner 2027-01-02); all three are built (2027-01-02)**; the owner's look in a browser is owed (owner order 2027-01-02, plan [`../03-development/seo-area-bauplan.md`](../03-development/seo-area-bauplan.md) §9): SEO-1 «Menü und Metadaten», SEO-2 «Sitemap», SEO-3 «Check» on the developer canvas, each checked against [`backend-screen.md`](../01-handbook/backend-screen.md) and the order list / order window boards before the owner sees it. Rows for [action cell per area](#action-cell-per-area-target) when built: SEO › Metadaten «—» (the row «Webseiten › Metadaten» moves), SEO › Sitemap «Sitemap erstellen» (confirm), SEO › Check «Prüfen» (confirm) — both green by the owner's decision on the board. The screens look and work the same on every release door (owner 2027-01-02: «SEO muss auf next voll bedienbar sein»); a door that is not live shows one extra state «Vorschau-Stand» in the toolbar (`.be-shell-status`), accepted on board SEO-2. From the board check: no toolbar filter beside a searching column, the window «Adresse» has one field «Ziel» and the buttons «Weiterleiten» / «404 …» (no radio pair), a row «Erreichbar, nicht in der Sitemap» has no action.
 - **HELP-INHERIT-001 — a confirm page shows the help of the screen it comes from** (owner 2026-12-22, backend-screen.md §5):
   built 2026-12-22, shared and opt-in in the kernel's `HelpService` (ADR-048):
   `$this->help->inherit($path, $nameSpace, $context, $title)` with the origin screen's help exactly as that screen attaches it.

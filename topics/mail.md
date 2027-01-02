@@ -305,7 +305,7 @@ Absender, Beleg-Mails, Postausgang» is module-mailing's `Backend/Guide/emailFlo
   form's general send error, so the list says it beforehand (2026-12-19): a form row carries the
   badge «kein Empfänger, wird nicht gesendet» (with routes «kein Empfänger, nur mit Route
   gesendet»), a `recipientsOnly` row the quiet text «kein Empfänger, niemand wird benachrichtigt»
-  (an intended state). `statsReport` is a form row: its job fails without a recipient. The list and
+  (an intended state). `statsReport` is a form row: its job fails without a recipient. `seoCheck` (SEO › Check, [`metadata.md`](metadata.md)) is one too, but its job runs on without one and mails nothing. The list and
   the prefilled «Übersteuern» mask take the recipients from `EmailService::formRecipients()`, so a
   config `to` / `cc` given as a LIST shows its addresses (it read «Array» before).
 - **Recipients alone (`'recipientsOnly' => true`, 2026-11-02):** for a mail that writes
@@ -436,7 +436,8 @@ address in config:
 ## mail redirect — a non-production door (2026-12-04, ADR-062)
 
 `Z77\Shared\Mail\MailDoor` decides per request whether outbox mail may reach
-its recipient. NON-PRODUCTION when the request host differs from the host of
+its recipient; the rule «which door is live» itself is `Z77\Shared\Site\LiveDoor`
+(shared with the sitemap since 2027-01-02). NON-PRODUCTION when the request host differs from the host of
 `CANONICAL_BASE_URL` (lower-cased, a leading `www.` ignored on both, a port
 counts), when DEBUG is on, or — in an HTTP request — when `CANONICAL_BASE_URL`
 is empty (fail-closed). The CLI (cron) is production unless DEBUG is on.

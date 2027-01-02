@@ -1,6 +1,6 @@
 # routing
 
-2026-12-20
+2027-01-02
 
 ## entry
 
@@ -28,7 +28,7 @@ SOURCE=/tests/error-pages.php
 
 Routing runs once in `Bootstrap::pullUp()`. `Request::runParsing()` extracts the language prefix, then resolves the route with precedence **Reserved Routes → NavigationAlias → static navigation → convention** (ADR-015 + ADR-017 R3). Reserved routes are matched FIRST, before the Fetch short-circuit. **Since 2026-09-17 the alias question is asked before anything is translated** (amendment to ADR-014/ADR-015): `AliasPathResolver::resolve()` translates the segments only to look an alias up; a MISS resolves static navigation → convention on the segments **as requested**, untranslated, and without a 301 — there is no such thing as a localized technical URL any more. On an alias or reserved hit the trailing path segments are captured as content slugs (`getSlugs()`), and an alias only yields a remainder when it is flagged `accepts_slugs`. On hit: module/group/controller/action come from the matched route — no cascade. On miss or in Fetch mode: convention fallback maps URL segments positionally over 4 segments. `ControllerHandler` receives the resolved state and MUST be locked via `lock()` before `Dispatcher` runs.
 
-- **Reserved Routes (highest precedence, ADR-017 R3)** are structural, framework-owned URL prefixes declared per module (`reservedRoutes` config key) and aggregated by `ModuleManager::getReservedRoutes()`. A prefix maps straight to a routing target (4-tuple); the trailing path becomes content slugs. They are matched **mode-independently** — before the Fetch short-circuit — because a reserved URL like `/media` is reached via `<img src>` (`Sec-Fetch-Mode: no-cors` → Fetch mode), not only by browser navigation; routing them only in Page mode would 404 embedded media. They are matched on raw post-language segments (folder/file slugs are structural, never language-translated). Used for delivery URLs that must NOT depend on a navigation/alias seed. A prefix declared by two modules is a fail-fast config error.
+- **Reserved Routes (highest precedence, ADR-017 R3)** are structural, framework-owned URL prefixes declared per module (`reservedRoutes` config key) and aggregated by `ModuleManager::getReservedRoutes()`. A prefix maps straight to a routing target (4-tuple); the trailing path becomes content slugs. They are matched **mode-independently** — before the Fetch short-circuit — because a reserved URL like `/media` is reached via `<img src>` (`Sec-Fetch-Mode: no-cors` → Fetch mode), not only by browser navigation; routing them only in Page mode would 404 embedded media. They are matched on raw post-language segments (folder/file slugs are structural, never language-translated). Used for delivery URLs that must NOT depend on a navigation/alias seed. A prefix declared by two modules is a fail-fast config error. A single file is declared the same way (`/sitemap.xml`, `/robots.txt` in `backendConfig`, SEO-AREA-001): its controller refuses content slugs and a language from the URL itself, because the match allows both (`/sitemap.xml/x`, `/fr/sitemap.xml`). A real file in `public/` is served by the web server and never gets here.
 
 - **Stateless reserved routes (since 2026-09-02):** a reserved-route target MAY declare `'stateless' => true` (e.g. a future `/api`). `Request::isStateless()` then returns true and `Bootstrap::pullUp()` takes the stateless branch: no session, no locale/navigation logic, no page cache; `ApiKeyGuard` (bearer key → tenant via a declared `TenantKeyResolverInterface`) replaces `AccessGuard`, and the `ExceptionHandler` always answers the JSON API error envelope — never HTML. See [`bootstrap.md`](bootstrap.md) and `docs/03-development/api-envelope-v1-2026-09-02.md`. API actions are mode-agnostic: a server-to-server request carries no `Sec-Fetch-Mode` (→ Page mode), a browser fetch does (→ Fetch mode) — stateless actions MUST NOT carry `#[Fetch]`/`#[Page]` attributes.
 
@@ -37,7 +37,7 @@ Routing runs once in `Bootstrap::pullUp()`. `Request::runParsing()` extracts the
 - Per-controller `defaultAction` (since 2026-05-04, deviation-only since 2026-07-16): the module-level `defaultAction` is the convention (backend `list`); a controller entry configures only a deviation.
 - Per-group `defaultController` (since 2026-05-19): each group declares its default controller in `groupDefaults`.
 - `ControllerHandler::has*()` methods both validate AND set state (CQS trade-off by design).
-- Old 3-segment URLs throw `NotFoundException` — strict, no redirect layer (see ADR-005).
+- Old 3-segment URLs throw `NotFoundException` — strict, no redirect layer (see ADR-005); only an address a person decided about is redirected («error pages» below).
 - **NavigationAlias is the public URL layer (ADR-015).** A `NavigationAlias.path` maps a clean URL to a navigation; the path remainder after the matched alias is captured as **content slugs** and passed to the action via `Request::getSlugs()` — but only for an alias with `accepts_slugs` (since 2026-09-17; without it the alias matches its exact path and a remainder is a MISS → 404). The old per-entry `params`/friendly-`url` mechanism was removed (Phase 4). See [`navigation.md`](navigation.md#navigationalias--content-slugs-since-2026-06-08-adr-015).
 
 - **A request that carries content slugs is never page-cached** (`PageCachePolicy`): `PageIdentity` has no slug dimension, so `/referenzen/a` and `/referenzen/b` would share one entry (ADR-015 D2, key-by-URL, still deferred).
@@ -254,7 +254,8 @@ Anything thrown later and caught nowhere (an action, a template, the dispatcher)
 ## error pages
 
 What a request that ends without a page answers (since 2026-12-20, ROUTE-404-PAGE-001). The status
-never changes: 404 stays 404, no redirect. `ExceptionHandler` decides status, format and headers;
+never changes: 404 stays 404, no redirect, with ONE exception (SEO-AREA-001, ADR-005 addendum): an old address that got a
+target under Webseiten › SEO › Check answers 301 to it ([`metadata.md`](metadata.md) «The redirect»). `ExceptionHandler` decides status, format and headers;
 `Z77\Core\Exception\ErrorPage` answers the markup.
 
 | Who asks | Gets |
@@ -358,4 +359,4 @@ login, an unknown one answers 404 (existing behaviour, not changed).
 ## pending
 
 - **ROUTE-DYN-001** — dynamic friendly detail routes (`/schweiz/stadt/basel` → one action that resolves the entity). Core shipped via ADR-015 (NavigationAlias + content slugs, `matchAlias` with opt-in `accepts_slugs`, `getSlugs`, `urlFor`; navigation.md NAV-ALIAS-001, NAV-RESOLVER-001). Deferred until the first real detail-page controller exists (decision 2026-06-09), then built on the decided designs of ADR-015 §D2–D4: PageCache key `(language, localized URL path)` (D2); entity-slug translation from an indexed store fed by entities — the action's lookup, not a URL rewrite (D3, amended 2026-09-17); metadata from the entity via an override hook (D4). See [`navigation.md`](navigation.md), [`translation.md`](translation.md), [`metadata.md`](metadata.md).
-- **ROUTE-REDIRECT-001 — no redirect layer: no old-URL 301 map, no host canonicalisation** (reported 2026-12-09 by the studio-vonaarburg.ch migration (the project works around it meanwhile; not urgent)). Checked in code: the only 301 is `Request::enforceLocalizedForm()` (the localized alias form); there is no redirect map and no host (www / apex, https) canonicalisation. A migrated project needs both for its old URLs and generates an `.htaccess` block instead. Undecided — owner's call.
+- **ROUTE-REDIRECT-001 — no host canonicalisation in PHP (the old-URL 301 map is built)** (reported 2026-12-09 by a project's migration; the project works around it meanwhile). Checked in code: the only 301 in PHP is `Request::enforceLocalizedForm()` (the localized alias form). Host canonicalisation exists in the web server only (`packages/kernel/core/public/.htaccess`: `www` → bare host, `http` → `https`). **The map of old addresses is built (2027-01-02, stage 5 of SEO-AREA-001):** the decisions under Webseiten › SEO › Check, applied where a request ends without a page ([`metadata.md`](metadata.md) «The redirect»; harness `tests/seo-area.php` section E). Open: the host canonicalisation in PHP; a project's move of its own redirects is its own job.
